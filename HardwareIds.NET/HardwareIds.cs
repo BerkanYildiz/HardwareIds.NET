@@ -18,6 +18,7 @@
 
         /// <summary>
         /// Gets the current hardware information of this (local) computer.
+        /// The collectors run on the thread pool, so awaiting the scan never blocks the calling thread.
         /// </summary>
         /// <param name="InConfig">The configuration.</param>
         /// <param name="InCancellationToken">The cancellation token.</param>
@@ -28,8 +29,42 @@
     #endif
         {
             var Hwid = new Hwid();
+            var Config = InConfig ?? new HardwareIdsConfig();
+
+            //
+            // The collectors are blocking Windows calls, and the TPM alone can take hundreds of milliseconds:
+            // they run on the thread pool, so that awaiting the scan never blocks the caller (a UI thread, for example).
+            //
+
+            var HwidTasks = await Task.Run(() => RunCollectors(Hwid, Config, InCancellationToken)).ConfigureAwait(false);
+            await WaitForScansAsync(HwidTasks, InCancellationToken).ConfigureAwait(false);
+
+            return Hwid;
+        }
+
+        /// <summary>
+        /// Gets the current hardware information of this (local) computer.
+        /// </summary>
+        /// <param name="InConfig">The configuration.</param>
+        /// <param name="InCancellationToken">The cancellation token.</param>
+        public static Hwid GetHwid(HardwareIdsConfig? InConfig = null, CancellationToken InCancellationToken = default)
+        {
+            var Hwid = new Hwid();
+            var HwidTasks = RunCollectors(Hwid, InConfig ?? new HardwareIdsConfig(), InCancellationToken);
+
+            if (HwidTasks.Count > 0)
+                WaitForScansAsync(HwidTasks, InCancellationToken).GetAwaiter().GetResult();
+
+            return Hwid;
+        }
+
+        /// <summary>
+        /// Starts the network scans the configuration asks for, then runs every collector on the calling thread.
+        /// </summary>
+        /// <returns>The network scans, which may still be running.</returns>
+        private static List<Task> RunCollectors(Hwid InHwid, HardwareIdsConfig InConfig, CancellationToken InCancellationToken)
+        {
             var HwidTasks = new List<Task>();
-            InConfig ??= new HardwareIdsConfig();
 
             // 
             // Read the SMBIOS table once; the baseboard, system, BIOS, processor and memory collectors are all built from it.
@@ -51,183 +86,168 @@
             // 
 
             if (!InCancellationToken.IsCancellationRequested && InConfig.ScanNeighborEndpoints.GetValueOrDefault(false))
-                HwidTasks.Add(ScanNetworkEndpointsAsync(Hwid, InConfig.DurationOfNetworkScan, InCancellationToken));
+                HwidTasks.Add(ScanNetworkEndpointsAsync(InHwid, InConfig.DurationOfNetworkScan, InCancellationToken));
 
             // 
             // Retrieve information about the routers.
             // 
 
             if (!InCancellationToken.IsCancellationRequested && InConfig.ScanLocalNetworkDevices.GetValueOrDefault(false))
-                HwidTasks.Add(Task.Run(() => ScanNetworkDevices(Hwid, InConfig.DurationOfLocalNetworkScan, InCancellationToken), InCancellationToken));
+                HwidTasks.Add(Task.Run(() => ScanNetworkDevices(InHwid, InConfig.DurationOfLocalNetworkScan, InCancellationToken), InCancellationToken));
 
             // 
             // Retrieve the WI-FI endpoints this computer has connected to in the past.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveNetworkSignatures(Hwid);
+                RetrieveNetworkSignatures(InHwid);
 
             // 
             // Retrieve the disk devices connected to this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveDiskDrives(Hwid);
+                RetrieveDiskDrives(InHwid);
 
             // 
             // Retrieve the volumes configured on each disk plugged into this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveDiskVolumes(Hwid);
+                RetrieveDiskVolumes(InHwid);
 
             // 
             // Retrieve the network adapters installed (and enabled) on this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveNetworkAdapters(Hwid);
+                RetrieveNetworkAdapters(InHwid);
 
             // 
             // Retrieve the Bluetooth radios installed on this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveBluetoothRadios(Hwid);
+                RetrieveBluetoothRadios(InHwid);
 
             // 
             // Retrieve the baseboard(s) installed on this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveBaseBoards(Hwid, Smbios);
+                RetrieveBaseBoards(InHwid, Smbios);
 
             // 
             // Retrieve the motherboard(s) installed on this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveMotherBoards(Hwid, Smbios);
+                RetrieveMotherBoards(InHwid, Smbios);
 
             // 
             // Retrieve the chassis (enclosures) of this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveChassis(Hwid, Smbios);
+                RetrieveChassis(InHwid, Smbios);
 
             // 
             // Retrieve the BIOS firmwares installed on this computer's motherboard(s).
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveFirmwares(Hwid, Smbios);
+                RetrieveFirmwares(InHwid, Smbios);
 
             // 
             // Retrieve the SMBIOS Table(s) configured on this computer's motherboard's bios(es).
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveSmbiosTables(Hwid, Smbios);
+                RetrieveSmbiosTables(InHwid, Smbios);
 
             // 
             // Retrieve the processor(s) installed on this computer's motherboard(s).
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveProcessors(Hwid, Smbios);
+                RetrieveProcessors(InHwid, Smbios);
 
             // 
             // Retrieve the memory sticks installed on this computer's motherboard(s).
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveMemorySticks(Hwid, Smbios);
+                RetrieveMemorySticks(InHwid, Smbios);
 
             // 
             // Retrieve the batteries present in this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveBatteries(Hwid);
+                RetrieveBatteries(InHwid);
 
             // 
             // Retrieve the monitors plugged into this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveMonitors(Hwid);
+                RetrieveMonitors(InHwid);
 
             // 
             // Retrieve the video controllers plugged into this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveVideoControllers(Hwid);
+                RetrieveVideoControllers(InHwid);
 
             // 
             // Retrieve the printers ever connected to this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrievePrinters(Hwid);
+                RetrievePrinters(InHwid);
 
             // 
             // Retrieve the users that have ever logged into this computer.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveUserAccounts(Hwid);
+                RetrieveUserAccounts(InHwid);
 
             // 
             // Retrieve the operating systems' configuration.
             // 
 
             if (!InCancellationToken.IsCancellationRequested)
-                RetrieveOperatingSystems(Hwid);
+                RetrieveOperatingSystems(InHwid);
 
             //
-            // Retrieve the TPM capabilities, public keys and certificates.
+            // Retrieve the TPM capabilities and, unless the configuration leaves them out, its public keys and certificates.
             //
 
-            if (!InCancellationToken.IsCancellationRequested)
-                RetrieveTpms(Hwid, InCancellationToken);
+            if (!InCancellationToken.IsCancellationRequested && InConfig.ScanTpm.GetValueOrDefault(true))
+                RetrieveTpms(InHwid, InConfig.ScanTpmKeys.GetValueOrDefault(true), InCancellationToken);
 
-            // 
-            // Wait for every running tasks to terminate.
-            // 
-
-            if (HwidTasks.Count > 0)
-            {
-                try
-                {
-                    await Task.WhenAll(HwidTasks)
-                              #if NET
-                              .WaitAsync(cancellationToken: InCancellationToken)
-                              #endif
-                              .ConfigureAwait(false);
-                }
-                catch
-                {
-                    // ...
-                }
-            }
-
-            return Hwid;
+            return HwidTasks;
         }
 
         /// <summary>
-        /// Gets the current hardware information of this (local) computer.
+        /// Waits for every running network scan to terminate. A cancellation ends the wait, and never throws.
         /// </summary>
-        /// <param name="InConfig">The configuration.</param>
-        /// <param name="InCancellationToken">The cancellation token.</param>
-        public static Hwid GetHwid(HardwareIdsConfig? InConfig = null, CancellationToken InCancellationToken = default)
+        private static async Task WaitForScansAsync(List<Task> InTasks, CancellationToken InCancellationToken)
         {
-        #if NET
-            return GetHwidAsync(InConfig, InCancellationToken).AsTask().GetAwaiter().GetResult();
-        #else
-            return GetHwidAsync(InConfig, InCancellationToken).GetAwaiter().GetResult();
-        #endif
+            try
+            {
+                await Task.WhenAll(InTasks)
+                          #if NET
+                          .WaitAsync(cancellationToken: InCancellationToken)
+                          #endif
+                          .ConfigureAwait(false);
+            }
+            catch
+            {
+                // ...
+            }
         }
 
         /// <summary>

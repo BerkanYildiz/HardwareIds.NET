@@ -66,7 +66,10 @@ jobs:
 
       - name: Compare the C++ and .NET snapshots
         shell: pwsh
-        run: ./.github/scripts/parity.ps1 -Snapshot build/cpp/Release/HardwareIdsSnapshot.exe
+        run: |
+          ./.github/scripts/parity.ps1 -Snapshot build/cpp/Release/HardwareIdsSnapshot.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./.github/scripts/parity.ps1 -Snapshot build/cpp/Release/HardwareIdsSnapshot.exe -ScanArguments --no-tpm-keys
 
       - name: Install the C++ library
         run: cmake --install build/cpp --config Release --prefix artifacts/HardwareIds.Cpp

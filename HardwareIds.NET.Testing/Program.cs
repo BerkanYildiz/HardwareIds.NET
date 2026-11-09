@@ -9,13 +9,13 @@
         private static async Task Main(string[] InLaunchArgs)
         {
             //
-            // --json [--indented] [--lan]: print a scan as JSON, e.g. to compare it with the C++ library's snapshot.
+            // --json [--indented] [--lan] [--no-tpm] [--no-tpm-keys]: print a scan as JSON, e.g. to compare it with the C++ library's snapshot.
             // Hwid.ToJson serializes without reflection, so the tool also runs as a Native AOT build (CI compares both).
             //
 
             if (InLaunchArgs.Contains("--json"))
             {
-                var Config = new HardwareIdsConfig { ScanLocalNetworkDevices = InLaunchArgs.Contains("--lan") };
+                var Config = new HardwareIdsConfig { ScanLocalNetworkDevices = InLaunchArgs.Contains("--lan"), ScanTpm = !InLaunchArgs.Contains("--no-tpm"), ScanTpmKeys = !InLaunchArgs.Contains("--no-tpm-keys") };
                 Console.Out.Write(HardwareIds.GetHwid(Config).ToJson(InIndented: InLaunchArgs.Contains("--indented")));
                 return;
             }

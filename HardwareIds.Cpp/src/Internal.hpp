@@ -394,9 +394,9 @@ namespace HardwareIds::Detail
     void RetrieveOperatingSystems(Hwid& InHwid);
 
     /// <summary>
-    /// Reads TPM capabilities, public keys and certificates without provisioning.
+    /// Reads TPM capabilities and, unless InPublicMaterial is false, public keys and certificates, without provisioning.
     /// </summary>
-    void RetrieveTpms(Hwid& InHwid, std::stop_token InStopToken);
+    void RetrieveTpms(Hwid& InHwid, std::stop_token InStopToken, bool InPublicMaterial = true);
 
     /// <summary>
     /// Validates and decodes one TPM 2.0 capability response.

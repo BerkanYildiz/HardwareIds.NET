@@ -233,7 +233,7 @@ namespace HardwareIds.NET.Tests.Unit
         public void CancelledCollector_DoesNotQueryTheTpm()
         {
             var Hwid = new Hwid();
-            HardwareIds.RetrieveTpms(Hwid, new CancellationToken(true));
+            HardwareIds.RetrieveTpms(Hwid, InCancellationToken: new CancellationToken(true));
             Assert.Empty(Hwid.Tpms);
         }
 

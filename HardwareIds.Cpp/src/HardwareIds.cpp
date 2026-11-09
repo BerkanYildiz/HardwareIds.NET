@@ -102,7 +102,9 @@ namespace HardwareIds
         Run(InStopToken, [&] { RetrievePrinters(Result); });
         Run(InStopToken, [&] { RetrieveUserAccounts(Result); });
         Run(InStopToken, [&] { RetrieveOperatingSystems(Result); });
-        Run(InStopToken, [&] { RetrieveTpms(Result, InStopToken); });
+
+        if (InConfig.ScanTpm)
+            Run(InStopToken, [&] { RetrieveTpms(Result, InStopToken, InConfig.ScanTpmKeys); });
 
         //
         // Wait for the network scans; a cancellation makes them stop early.

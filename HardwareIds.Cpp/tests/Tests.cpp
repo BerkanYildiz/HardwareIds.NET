@@ -1470,6 +1470,18 @@ namespace
         CHECK(Indented != nullptr);
         CHECK(std::string_view(Indented).starts_with("{\r\n  \"disks\": ["));
         HardwareIds_Free(Indented);
+
+        // The flags of the extended entry point leave the TPM, or only its keys and certificates, out of the snapshot.
+        auto WithoutTpm = HardwareIds_GetSnapshotJsonEx(nullptr, HARDWAREIDS_SKIP_TPM);
+        CHECK(WithoutTpm != nullptr);
+        CHECK(std::string_view(WithoutTpm).starts_with("{\"disks\":["));
+        CHECK(std::string_view(WithoutTpm).find("\"tpms\":[],\"library_version\"") != std::string_view::npos);
+        HardwareIds_Free(WithoutTpm);
+
+        auto WithoutKeys = HardwareIds_GetSnapshotJsonEx(nullptr, HARDWAREIDS_SKIP_TPM_KEYS);
+        CHECK(WithoutKeys != nullptr);
+        CHECK(std::string_view(WithoutKeys).find("\"public_key_blob\"") == std::string_view::npos);
+        HardwareIds_Free(WithoutKeys);
     }
 
     //
@@ -1546,6 +1558,37 @@ namespace
     TEST(Scan_IsDeterministic)
     {
         CHECK_EQ(ToComparableJson(GetHwid()), ToComparableJson(GetHwid()));
+    }
+
+    TEST(Scan_LeavesTheTpmOutWhenTheConfigurationDisablesIt)
+    {
+        HardwareIdsConfig Config;
+        Config.ScanTpm = false;
+
+        auto Hwid = GetHwid(Config);
+        CHECK(Hwid.Tpms.empty());
+        CHECK(!Hwid.Disks.empty());
+    }
+
+    TEST(Scan_KeepsTheTpmIdentityWithoutThePublicMaterial)
+    {
+        auto Full = GetHwid();
+
+        if (Full.Tpms.empty())
+            SKIP("No TPM is available.");
+
+        // The keys and certificates are the slow part of a scan; leaving them out must not change what TBS and the capabilities report.
+        HardwareIdsConfig Config;
+        Config.ScanTpmKeys = false;
+
+        auto Hwid = GetHwid(Config);
+        CHECK_EQ(Hwid.Tpms.size(), 1u);
+        CHECK(Hwid.Tpms[0].Keys.empty());
+        CHECK(Hwid.Tpms[0].Certificates.empty());
+        CHECK(Hwid.Tpms[0].Version == Full.Tpms[0].Version);
+        CHECK(Hwid.Tpms[0].InterfaceType == Full.Tpms[0].InterfaceType);
+        CHECK_EQ(Hwid.Tpms[0].Properties.size(), Full.Tpms[0].Properties.size());
+        CHECK_EQ(Hwid.Tpms[0].Algorithms.size(), Full.Tpms[0].Algorithms.size());
     }
 
     TEST(Scan_StopTokenSkipsEverythingWhenAlreadyRequested)

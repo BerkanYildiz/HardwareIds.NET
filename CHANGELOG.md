@@ -4,6 +4,32 @@ Notable changes to HardwareIds.NET and HardwareIds.Cpp. The format follows [Keep
 and the versions [Semantic Versioning](https://semver.org): a new serialized property is a minor version, a renamed or
 removed one a major version. The `Publish` workflow packs the section of the released version as the release notes.
 
+## [2.5.0] - 2026-11-09
+
+### Added
+
+- `ScanTpmKeys` and `ScanTpm` in `HardwareIdsConfig` (.NET and C++), both enabled by default. The TPM's public keys and
+  certificates take most of the time of a scan, a few hundred milliseconds against about 10 ms for everything else:
+  `ScanTpmKeys = false` leaves them out and keeps what TBS and the TPM capabilities report, `ScanTpm = false` leaves the
+  whole TPM out. In C, `HardwareIds_GetSnapshotJsonEx` takes the `HARDWAREIDS_SKIP_TPM_KEYS` and `HARDWAREIDS_SKIP_TPM`
+  flags; `HardwareIdsSnapshot` takes `--no-tpm-keys` and `--no-tpm`.
+
+### Changed
+
+- `GetHwidAsync` runs the collectors on the thread pool: awaiting it no longer blocks the calling thread while the
+  hardware and the TPM are read. `GetHwid` still runs them on the caller's thread.
+- The README packed for NuGet.org starts with a Markdown title in place of the HTML header, which NuGet.org printed
+  as text, and its relative links point to the files of the release on GitHub.
+- Every build compares the public API of the package with the previous release, and fails on a removed or changed member.
+
+### Fixed
+
+- The `$id` of `hwid.schema.json` names the release (`.../v2.5.0/hwid.schema.json`) instead of the `master` branch. A
+  validator that caches schemas by identifier, opis/json-schema for one, resolved the references of a second version
+  against the first one it had loaded; the schemas of 2.3.0 and 2.4.0 share an identifier but also the same definitions.
+- `Hwid.LibraryVersion` is `null` after deserializing a snapshot that has no `library_version` (any version before
+  2.4.0), instead of the version of the library that deserialized it. The property is a nullable string accordingly.
+
 ## [2.4.0] - 2026-11-03
 
 ### Added

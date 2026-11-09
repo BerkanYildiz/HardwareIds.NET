@@ -1,6 +1,7 @@
 namespace HardwareIds.NET.Tests.Unit
 {
     using System;
+    using System.IO;
     using System.Linq;
     using System.Text;
     using System.Text.Json;
@@ -203,6 +204,19 @@ namespace HardwareIds.NET.Tests.Unit
 
             Assert.All(Document.RootElement.EnumerateObject().Where(T => T.Value.ValueKind == JsonValueKind.Array), T => Assert.NotEqual(0, T.Value.GetArrayLength()));
             Assert.Equal(Document.RootElement.EnumerateObject().Select(T => T.Name), HwidSchema.Schema.RequiredProperties);
+        }
+
+        [Fact]
+        public void Schema_IsIdentifiedByItsVersion()
+        {
+            //
+            // Validators cache schemas by $id: two versions sharing one would resolve the references of the second against the first.
+            // The identifier is the address of the file in the tag of the release.
+            //
+
+            using var Document = JsonDocument.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "hwid.schema.json")));
+
+            Assert.Equal($"https://raw.githubusercontent.com/BerkanYildiz/HardwareIds.NET/v{HardwareIds.Version}/hwid.schema.json", Document.RootElement.GetProperty("$id").GetString());
         }
 
         [Fact]

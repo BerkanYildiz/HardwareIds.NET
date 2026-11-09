@@ -5,11 +5,14 @@
 #
 # The same check compares a Native AOT build of HardwareIds.NET.Testing with the JIT one:
 #   parity.ps1 -Snapshot build/aot/HardwareIds.NET.Testing.exe -SnapshotArguments --json -SnapshotName 'Native AOT'
+#
+# -ScanArguments passes options both tools understand (--lan, --no-tpm, --no-tpm-keys) to each of them.
 
 param(
     [Parameter(Mandatory)] [string] $Snapshot,
     [string[]] $SnapshotArguments = @(),
     [string] $SnapshotName = 'C++',
+    [string[]] $ScanArguments = @(),
     [string] $Configuration = 'Release'
 )
 
@@ -59,7 +62,7 @@ $Failed = $false
 
 foreach ($Format in @('compact', 'indented'))
 {
-    $Extra = if ($Format -eq 'indented') { @('--indented') } else { @() }
+    $Extra = $ScanArguments + $(if ($Format -eq 'indented') { @('--indented') } else { @() })
     $Net = Get-Json 'dotnet' (@($Testing, '--json') + $Extra)
     $Cpp = Get-Json $Snapshot ($SnapshotArguments + $Extra)
 

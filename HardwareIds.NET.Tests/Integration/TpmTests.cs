@@ -39,5 +39,41 @@ namespace HardwareIds.NET.Tests.Integration
             Assert.Equal(Device.Properties.Count, Device.Properties.Select(T => T.Property).Distinct().Count());
             Assert.All(Device.Errors, Error => Assert.NotEqual(0u, Error.Code));
         }
+
+        [Fact]
+        public void Tpm_IsLeftOutWhenTheConfigurationDisablesIt()
+        {
+            var Hwid = HardwareIds.GetHwid(new HardwareIdsConfig { ScanTpm = false }, TestContext.Current.CancellationToken);
+
+            Assert.Empty(Hwid.Tpms);
+            Assert.Null(Hwid.Tpm);
+            Assert.NotEmpty(Hwid.Disks);
+            Assert.Empty(HwidSchema.Validate(Hwid));
+        }
+
+        [Fact]
+        public void Tpm_KeepsItsIdentityWithoutThePublicMaterial()
+        {
+            var Devices = HwidFixture.Hwid.Tpms;
+            Assert.SkipWhen(Devices.Count == 0, "No TPM is available.");
+
+            //
+            // The keys and certificates are the slow part of a scan; leaving them out must not change what TBS and the capabilities report.
+            //
+
+            var Hwid = HardwareIds.GetHwid(new HardwareIdsConfig { ScanTpmKeys = false }, TestContext.Current.CancellationToken);
+            var Device = Assert.Single(Hwid.Tpms);
+            var Full = Assert.Single(Devices);
+
+            Assert.Empty(Device.Keys);
+            Assert.Empty(Device.Certificates);
+            Assert.Equal(Full.Version, Device.Version);
+            Assert.Equal(Full.InterfaceType, Device.InterfaceType);
+            Assert.Equal(Full.ImplementationRevision, Device.ImplementationRevision);
+            Assert.Equal(Full.Properties.Select(T => T.Property), Device.Properties.Select(T => T.Property));
+            Assert.Equal(Full.Algorithms.Select(T => T.Algorithm), Device.Algorithms.Select(T => T.Algorithm));
+            Assert.Equal(Full.PcrBanks.Select(T => T.Algorithm), Device.PcrBanks.Select(T => T.Algorithm));
+            Assert.Empty(HwidSchema.Validate(Hwid));
+        }
     }
 }

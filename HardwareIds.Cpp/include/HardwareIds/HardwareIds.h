@@ -39,7 +39,18 @@ typedef struct HardwareIds_Options
 HARDWAREIDS_API char* HardwareIds_GetSnapshotJson(const HardwareIds_Options* InOptions);
 
 /*
- * Frees a string returned by HardwareIds_GetSnapshotJson. Accepts NULL.
+ * Flags of HardwareIds_GetSnapshotJsonEx.
+ */
+#define HARDWAREIDS_SKIP_TPM        0x1u    /* Do not query the trusted platform module. */
+#define HARDWAREIDS_SKIP_TPM_KEYS   0x2u    /* Do not read the public keys and certificates of the TPM, which take most of the time of a scan. */
+
+/*
+ * Like HardwareIds_GetSnapshotJson, with a combination of the HARDWAREIDS_SKIP_* flags (0 for none).
+ */
+HARDWAREIDS_API char* HardwareIds_GetSnapshotJsonEx(const HardwareIds_Options* InOptions, unsigned int InFlags);
+
+/*
+ * Frees a string returned by HardwareIds_GetSnapshotJson or HardwareIds_GetSnapshotJsonEx. Accepts NULL.
  */
 HARDWAREIDS_API void HardwareIds_Free(char* InJson);
 

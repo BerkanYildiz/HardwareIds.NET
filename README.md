@@ -22,8 +22,9 @@ user can be recognised even on an entirely new computer sitting in the same plac
 
 - **Direct.** Everything is read from the Windows APIs: the SMBIOS table,
   storage and NDIS IOCTLs, the PnP configuration manager, the registry, the print spooler, the display configuration API,
-  the battery and Bluetooth APIs, WlanAPI, TPM Base Services and CNG. TPM key reads can add seconds depending on firmware
-  and other applications using the TPM. No WMI, no `winmgmt` service, no `WmiPrvSE` host.
+  the battery and Bluetooth APIs, WlanAPI, TPM Base Services and CNG. No WMI, no `winmgmt` service, no `WmiPrvSE` host.
+- **Fast.** A scan takes about 10 ms, plus a few hundred for the TPM's public keys and certificates (seconds on some
+  firmware, or while other applications use the TPM), which `ScanTpmKeys = false` leaves out.
 - **Dependency-free.** No third-party packages. Only `System.Text.Json` on .NET Framework, which is part of .NET 10.
 - **Works without elevation.** Restricted TPM fields and machine keys remain unavailable; network signatures require elevation.
 - **WMI-compatible values.** The historical fields hold the exact strings WMI reports, so identifiers collected by
@@ -100,6 +101,12 @@ foreach (var Device in Hwid.Router?.NetworkDevices ?? [])
 ```
 
 ```csharp
+// The TPM's public keys and certificates take most of the time of a scan: a few hundred milliseconds, against about
+// 10 ms for everything else. Leave them out, or the whole TPM, when you do not need them.
+var Hwid = HardwareIds.GetHwid(new HardwareIdsConfig { ScanTpmKeys = false });   // or ScanTpm = false
+```
+
+```csharp
 // The result serializes as is, with stable snake_case property names; its last property, library_version, is the
 // version of the library that produced it ("2.4.0", also HardwareIds.Version).
 var Json = JsonSerializer.Serialize(Hwid);
@@ -111,6 +118,10 @@ Json = Hwid.ToJson();   // or JsonSerializer.Serialize(Hwid, HwidJsonContext.Def
 Every section is a list, and each has a convenience getter for its first entry (`Hwid.Disk`, `Hwid.Processor`,
 `Hwid.OperatingSystem`, `Hwid.Tpm`, ...). Collectors never throw. Missing components yield empty lists; TPM queries
 retain partial results and expose individual failures in `Tpm.Errors`.
+
+`GetHwidAsync` runs the collectors on the thread pool, so awaiting it never blocks the calling thread (a UI thread, for
+example); `GetHwid` runs them on the caller's. A deserialized snapshot keeps the `LibraryVersion` it was written with,
+which is `null` for the snapshots of versions before 2.4.0.
 
 ### TPM information
 
@@ -191,6 +202,8 @@ The schema is strict, and versioned with the library:
   the version that produced it. That version is in the snapshot, `library_version` (`"2.4.0"`): keep the schema of
   every release you accept, read the property first and validate with the matching schema. Snapshots from versions
   before 2.4.0 have no `library_version`.
+- The `$id` of each schema is the address of the file in the tag of its release, so a validator that caches schemas by
+  identifier can hold several versions at once. The schemas of 2.3.0 and 2.4.0 share theirs, and the same definitions.
 - Strings the library may leave unset are `string` or `null`. Numbers are bounded to their 32-bit range.
 - Values whose format the library controls are checked: dates, the system UUID, MAC addresses (upper-case hexadecimal
   pairs separated by colons), SHA-256 hashes (lower-case hexadecimal), Base64 data and the TPM enumerations. Free-form
@@ -267,6 +280,7 @@ HardwareIds::HardwareIdsConfig Config;
 Config.ScanNeighborEndpoints = true;
 Config.DurationOfNetworkScan = std::chrono::seconds(3);
 Config.ScanLocalNetworkDevices = true;
+Config.ScanTpmKeys = false;                                  // skip the TPM's keys and certificates, the slowest part (or ScanTpm)
 
 std::stop_source Stop;
 auto Hwid = HardwareIds::GetHwid(Config, Stop.get_token());
@@ -292,6 +306,9 @@ if (Json != NULL)
 }
 ```
 
+`HardwareIds_GetSnapshotJsonEx(&Options, HARDWAREIDS_SKIP_TPM_KEYS)` takes the same options and flags that leave the
+TPM's keys and certificates (or, with `HARDWAREIDS_SKIP_TPM`, the whole TPM) out of the snapshot.
+
 Link against `HardwareIds.lib` and ship `HardwareIds.dll` next to the program, or link the static library and define
 `HARDWAREIDS_STATIC` (the CMake target defines it for you).
 
@@ -302,6 +319,8 @@ Link against `HardwareIds.lib` and ship `HardwareIds.dll` next to the program, o
 ```bash
 HardwareIdsSnapshot --indented --wifi=3 --lan --output snapshot.json
 ```
+
+`--no-tpm-keys` and `--no-tpm` leave the TPM's keys and certificates, or the whole TPM, out of it.
 
 ## Notes on the identifiers
 
@@ -339,7 +358,8 @@ ctest --test-dir HardwareIds.Cpp/build --build-config Release
 
 ## Releasing
 
-1. Write the new version in [`VERSION`](VERSION), the single source of the version of both libraries.
+1. Write the new version in [`VERSION`](VERSION), the single source of the version of both libraries, and in the `$id`
+   of [`hwid.schema.json`](hwid.schema.json) (a test fails until they agree).
 2. Describe the release in [`CHANGELOG.md`](CHANGELOG.md), under a dated `## [2.4.0] - 2026-11-03` heading.
 3. Commit, then push a tag carrying the same version:
 
@@ -353,6 +373,11 @@ builds and tests the solution, packs the library with the changelog section as i
 and GitHub Packages, and attaches the packages to a GitHub release whose body is that section followed by the generated
 notes, along with the zip of the C++ library and `hwid.schema.json`. A tag with a pre-release suffix (`v2.4.0-beta.1`)
 produces a pre-release.
+
+Every build compares the public API of the package with the release named by `PackageValidationBaselineVersion` in the
+project file, and fails when a member was removed or changed. Once a release is on NuGet.org, raise that version to it.
+The package carries a copy of this file made for NuGet.org: a Markdown title in place of the header, and links pointing
+to the files of the release.
 
 No secret is involved: NuGet.org is reached through [Trusted Publishing](https://learn.microsoft.com/nuget/nuget-org/trusted-publishing),
 which exchanges the workflow's OIDC token for a one-hour API key, and GitHub Packages uses the built-in token. The

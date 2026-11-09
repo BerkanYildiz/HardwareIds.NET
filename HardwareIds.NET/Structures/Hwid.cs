@@ -7,7 +7,7 @@
 
     using global::HardwareIds.NET.Structures.Components;
 
-    public class Hwid
+    public class Hwid : IJsonOnDeserializing
     {
         /// <summary>
         /// Gets or sets the disks.
@@ -263,9 +263,18 @@
 
         /// <summary>
         /// Gets or sets the version of the library that produced the snapshot ("2.4.0"), the one whose JSON schema describes it.
+        /// It is <c>null</c> for a deserialized snapshot that does not carry one, which versions before 2.4.0 did not write.
         /// </summary>
         [JsonPropertyName("library_version")]
-        public string LibraryVersion { get; set; } = global::HardwareIds.NET.HardwareIds.Version;
+        public string? LibraryVersion { get; set; } = global::HardwareIds.NET.HardwareIds.Version;
+
+        /// <summary>
+        /// Clears the version before the properties of a snapshot are read, so that one without a version is not mistaken for a snapshot of this library.
+        /// </summary>
+        void IJsonOnDeserializing.OnDeserializing()
+        {
+            this.LibraryVersion = null;
+        }
 
         /// <summary>
         /// Serializes the snapshot, exactly as <c>JsonSerializer.Serialize(Hwid)</c> does, through the source-generated

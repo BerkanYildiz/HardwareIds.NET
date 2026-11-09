@@ -1,7 +1,7 @@
 //
 // HardwareIdsSnapshot: prints a snapshot of the local computer as JSON, the same JSON HardwareIds.NET writes.
 //
-//   HardwareIdsSnapshot [--indented] [--wifi[=seconds]] [--lan[=seconds]] [--output <file>]
+//   HardwareIdsSnapshot [--indented] [--wifi[=seconds]] [--lan[=seconds]] [--no-tpm] [--no-tpm-keys] [--output <file>]
 //
 
 #include <HardwareIds/HardwareIds.hpp>
@@ -21,6 +21,8 @@ static void PrintUsage()
         L"  --indented          Indent the JSON.\n"
         L"  --wifi[=seconds]    Also scan the Wi-Fi networks around the computer (7 seconds by default).\n"
         L"  --lan[=seconds]     Also scan the local networks for devices (waits 1 second by default).\n"
+        L"  --no-tpm            Do not query the trusted platform module.\n"
+        L"  --no-tpm-keys       Do not read the public keys and certificates of the TPM, the slowest part of a scan.\n"
         L"  --output <file>     Write the JSON to a file instead of the standard output.\n");
 }
 
@@ -57,6 +59,14 @@ int wmain(int InArgumentCount, wchar_t** InArguments)
         {
             Config.ScanLocalNetworkDevices = true;
             Config.DurationOfLocalNetworkScan = ParseSeconds(Argument);
+        }
+        else if (Argument == L"--no-tpm")
+        {
+            Config.ScanTpm = false;
+        }
+        else if (Argument == L"--no-tpm-keys")
+        {
+            Config.ScanTpmKeys = false;
         }
         else if (Argument == L"--output" && I + 1 < InArgumentCount)
         {

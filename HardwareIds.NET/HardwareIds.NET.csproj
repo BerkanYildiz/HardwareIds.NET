@@ -38,6 +38,12 @@
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
 
+  <!-- Every pack compares the public API with the last release (downloaded from NuGet.org): removing or changing a member fails the build. -->
+  <PropertyGroup>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <PackageValidationBaselineVersion>2.4.0</PackageValidationBaselineVersion>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="System.Text.Json" Version="10.0.12" Condition="'$(TargetFramework)' == 'net48'" />
   </ItemGroup>
@@ -46,8 +52,32 @@
     <InternalsVisibleTo Include="HardwareIds.NET.Tests" />
   </ItemGroup>
 
+  <!--
+    NuGet.org renders neither the HTML header of README.md nor its relative links. The packed copy starts with a
+    Markdown title and the tagline instead (the badges are left out), and its links point to the files of the release
+    on GitHub.
+  -->
+  <PropertyGroup>
+    <BeforePack>$(BeforePack);WritePackageReadme</BeforePack>
+    <PackageReadmeSource>$(MSBuildThisFileDirectory)..\README.md</PackageReadmeSource>
+    <PackageReadmeOutput>$(MSBuildThisFileDirectory)$(BaseIntermediateOutputPath)package\README.md</PackageReadmeOutput>
+    <PackageReadmeLinkRoot>https://github.com/BerkanYildiz/HardwareIds.NET/blob/v$(Version)/</PackageReadmeLinkRoot>
+  </PropertyGroup>
+
+  <Target Name="WritePackageReadme" Inputs="$(PackageReadmeSource);$(MSBuildThisFileDirectory)..\VERSION;$(MSBuildProjectFullPath)" Outputs="$(PackageReadmeOutput)">
+    <PropertyGroup>
+      <_NewLine>$([System.Environment]::NewLine)</_NewLine>
+      <_PackageReadme>$([System.IO.File]::ReadAllText('$(PackageReadmeSource)'))</_PackageReadme>
+      <_PackageReadme>$([System.Text.RegularExpressions.Regex]::Replace($(_PackageReadme), `\A&lt;h1[^&gt;]*&gt;([^&lt;]+)&lt;/h1&gt;\s*&lt;p[^&gt;]*&gt;\s*([^&lt;]+?)\s*&lt;/p&gt;\s*(?:&lt;p[^&gt;]*&gt;(?s:.*?)&lt;/p&gt;\s*)?`, `# $1$(_NewLine)$(_NewLine)$2$(_NewLine)$(_NewLine)`))</_PackageReadme>
+      <_PackageReadme>$([System.Text.RegularExpressions.Regex]::Replace($(_PackageReadme), `\]\((?!https?://|#|mailto:)([^)\s]+)\)`, `]($(PackageReadmeLinkRoot)$1)`))</_PackageReadme>
+    </PropertyGroup>
+
+    <Error Condition="$(_PackageReadme.StartsWith('&lt;'))" Text="The header of README.md was not recognised: update the WritePackageReadme target, which replaces it for NuGet.org." />
+    <WriteLinesToFile File="$(PackageReadmeOutput)" Lines="$([MSBuild]::Escape($(_PackageReadme)))" Overwrite="true" />
+  </Target>
+
   <ItemGroup>
-    <None Include="..\README.md" Pack="true" PackagePath="\" />
+    <None Include="$(PackageReadmeOutput)" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>

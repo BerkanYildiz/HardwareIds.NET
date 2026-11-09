@@ -6,9 +6,16 @@
 
 extern "C" HARDWAREIDS_API char* HardwareIds_GetSnapshotJson(const HardwareIds_Options* InOptions)
 {
+    return HardwareIds_GetSnapshotJsonEx(InOptions, 0);
+}
+
+extern "C" HARDWAREIDS_API char* HardwareIds_GetSnapshotJsonEx(const HardwareIds_Options* InOptions, unsigned int InFlags)
+{
     try
     {
         HardwareIds::HardwareIdsConfig Config;
+        Config.ScanTpm = (InFlags & HARDWAREIDS_SKIP_TPM) == 0;
+        Config.ScanTpmKeys = (InFlags & HARDWAREIDS_SKIP_TPM_KEYS) == 0;
         auto Format = HardwareIds::JsonFormat::Compact;
 
         if (InOptions != nullptr)

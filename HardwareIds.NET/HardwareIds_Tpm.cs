@@ -12,7 +12,10 @@ namespace HardwareIds.NET
         /// <summary>
         /// Retrieves the TPM identity, capabilities and available public key material.
         /// </summary>
-        internal static void RetrieveTpms(Hwid InHwid, CancellationToken InCancellationToken = default)
+        /// <param name="InHwid">The scan to complete.</param>
+        /// <param name="InPublicMaterial">Whether to read the public keys and certificates, the slowest part by far.</param>
+        /// <param name="InCancellationToken">The cancellation token.</param>
+        internal static void RetrieveTpms(Hwid InHwid, bool InPublicMaterial = true, CancellationToken InCancellationToken = default)
         {
             if (InCancellationToken.IsCancellationRequested)
                 return;
@@ -49,7 +52,7 @@ namespace HardwareIds.NET
                 if (Device.Version == "2.0" && !InCancellationToken.IsCancellationRequested)
                     Tpm.ReadCapabilities(Device, InCancellationToken);
 
-                if (!InCancellationToken.IsCancellationRequested)
+                if (InPublicMaterial && !InCancellationToken.IsCancellationRequested)
                     Tpm.ReadPublicMaterial(Device, InCancellationToken);
             }
             catch (Exception)

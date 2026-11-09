@@ -46,6 +46,36 @@
         }
 
         [Fact]
+        public async Task GetHwidAsync_DoesNotBlockTheCallerWhileTheCollectorsRun()
+        {
+            //
+            // While this thread holds the TPM lock the TPM collector cannot finish: the call only returns if the collectors run elsewhere.
+            //
+
+            Task<Hwid> Pending;
+            bool Completed;
+
+            Tpm.QueryLock.Wait(TestToken);
+
+            try
+            {
+            #if NET
+                Pending = HardwareIds.GetHwidAsync(new HardwareIdsConfig(), TestToken).AsTask();
+            #else
+                Pending = HardwareIds.GetHwidAsync(new HardwareIdsConfig(), TestToken);
+            #endif
+                Completed = Pending.IsCompleted;
+            }
+            finally
+            {
+                Tpm.QueryLock.Release();
+            }
+
+            Assert.False(Completed);
+            Assert.NotEmpty((await Pending).Disks);
+        }
+
+        [Fact]
         public void GetHwid_IsStableAcrossRuns()
         {
             var First = HardwareIds.GetHwid(new HardwareIdsConfig(), TestToken);

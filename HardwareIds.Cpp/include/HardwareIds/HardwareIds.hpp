@@ -452,6 +452,17 @@ namespace HardwareIds
         /// Whether to scan the local networks for devices (gateways, DNS and DHCP servers, neighbours).
         /// </summary>
         bool ScanLocalNetworkDevices = false;
+
+        /// <summary>
+        /// Whether to query the trusted platform module.
+        /// </summary>
+        bool ScanTpm = true;
+
+        /// <summary>
+        /// Whether to read the public keys and certificates of the trusted platform module. They take most of the time of a
+        /// scan, hundreds of milliseconds; without them the TPM keeps what TBS and its capabilities report.
+        /// </summary>
+        bool ScanTpmKeys = true;
     };
 
     enum class JsonFormat

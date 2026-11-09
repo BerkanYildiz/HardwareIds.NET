@@ -843,7 +843,7 @@ namespace HardwareIds::Detail
         InTpm.LockoutRecovery = Get(0x211);
     }
 
-    void RetrieveTpms(Hwid& InHwid, std::stop_token InStopToken)
+    void RetrieveTpms(Hwid& InHwid, std::stop_token InStopToken, bool InPublicMaterial)
     {
         if (InStopToken.stop_requested()) return;
         std::unique_lock Lock(QueryLock, std::defer_lock);
@@ -871,6 +871,6 @@ namespace HardwareIds::Detail
         }
 
         if (Device.Version == L"2.0" && !InStopToken.stop_requested()) ReadCapabilities(Device, InStopToken);
-        if (!InStopToken.stop_requested()) ReadPublicMaterial(Device, InStopToken);
+        if (InPublicMaterial && !InStopToken.stop_requested()) ReadPublicMaterial(Device, InStopToken);
     }
 }

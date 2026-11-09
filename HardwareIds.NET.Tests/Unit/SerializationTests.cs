@@ -196,6 +196,14 @@
             Assert.Empty(Hwid.Chassis);
             Assert.Empty(Hwid.Batteries);
             Assert.Empty(Hwid.BluetoothRadios);
+
+            //
+            // It was not produced by this version of the library: its version is unknown, with either serializer.
+            //
+
+            Assert.Null(Hwid.LibraryVersion);
+            Assert.Null(JsonSerializer.Deserialize("{\"disks\":[]}", HwidJsonContext.Default.Hwid)!.LibraryVersion);
+            Assert.Equal(HardwareIds.Version, new Hwid().LibraryVersion);
         }
 
         [Fact]
