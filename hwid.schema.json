@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://raw.githubusercontent.com/BerkanYildiz/HardwareIds.NET/v2.5.0/hwid.schema.json",
+  "$id": "https://raw.githubusercontent.com/BerkanYildiz/HardwareIds.NET/v2.6.0/hwid.schema.json",
   "title": "Hwid",
   "description": "A hardware snapshot, as serialized by HardwareIds.NET (System.Text.Json with the default options, or Hwid.ToJson) and printed by HardwareIds.Cpp (HardwareIds_GetSnapshotJson, HardwareIdsSnapshot). The schema is strict and versioned with the library: library_version names the version, and so the schema, of the snapshot.",
   "type": "object",

@@ -41,7 +41,7 @@
   <!-- Every pack compares the public API with the last release (downloaded from NuGet.org): removing or changing a member fails the build. -->
   <PropertyGroup>
     <EnablePackageValidation>true</EnablePackageValidation>
-    <PackageValidationBaselineVersion>2.4.0</PackageValidationBaselineVersion>
+    <PackageValidationBaselineVersion>2.5.0</PackageValidationBaselineVersion>
   </PropertyGroup>
 
   <ItemGroup>
