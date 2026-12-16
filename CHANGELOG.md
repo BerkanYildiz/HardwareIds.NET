@@ -4,6 +4,14 @@ Notable changes to HardwareIds.NET and HardwareIds.Cpp. The format follows [Keep
 and the versions [Semantic Versioning](https://semver.org): a new serialized property is a minor version, a renamed or
 removed one a major version. The `Publish` workflow packs the section of the released version as the release notes.
 
+## [2.5.1] - Unreleased
+
+### Security
+
+- The .NET Framework 4.8 target depends on `System.Text.Json` 10.0.16 instead of 10.0.12, which has two high severity
+  vulnerabilities ([GHSA-jhxf-6qff-p2jg](https://github.com/advisories/GHSA-jhxf-6qff-p2jg),
+  [GHSA-mr7c-36pq-2g89](https://github.com/advisories/GHSA-mr7c-36pq-2g89)). The .NET 10 target uses the one of the runtime.
+
 ## [2.5.0] - 2026-11-09
 
 ### Added
