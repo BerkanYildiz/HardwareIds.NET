@@ -34,6 +34,7 @@
         public const ushort PROCESSOR_ARCHITECTURE_ARM = 5;
         public const ushort PROCESSOR_ARCHITECTURE_AMD64 = 9;
         public const ushort PROCESSOR_ARCHITECTURE_ARM64 = 12;
+        public const uint LOAD_LIBRARY_SEARCH_SYSTEM32 = 0x00000800;
 
         public static readonly IntPtr INVALID_HANDLE_VALUE = new(-1);
 
@@ -75,6 +76,15 @@
 
         [DllImport("kernel32.dll")]
         public static extern void GetNativeSystemInfo(out SYSTEM_INFO lpSystemInfo);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern IntPtr LoadLibraryExW(string lpLibFileName, IntPtr hFile, uint dwFlags);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, ExactSpelling = true)]
+        public static extern IntPtr GetProcAddress(IntPtr hModule, string lpProcName);
+
+        [DllImport("kernel32.dll")]
+        public static extern bool FreeLibrary(IntPtr hLibModule);
 
         /// <summary>
         /// Splits a REG_MULTI_SZ style buffer (strings separated by a null character, terminated by two) into its strings.

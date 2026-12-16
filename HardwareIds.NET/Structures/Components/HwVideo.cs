@@ -52,5 +52,19 @@
         /// </summary>
         [JsonPropertyName("instance_id")]
         public string? InstanceId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the board serial number of an NVIDIA GPU, from NVML or else NVAPI; <c>null</c> for other GPUs and
+        /// for boards that store none (most GeForce boards).
+        /// </summary>
+        [JsonPropertyName("serial_number")]
+        public string? SerialNumber { get; set; }
+
+        /// <summary>
+        /// Gets or sets the UUID of an NVIDIA GPU ("GPU-" followed by a GUID), from NVML; <c>null</c> for other GPUs and
+        /// when NVML is not installed.
+        /// </summary>
+        [JsonPropertyName("uuid")]
+        public string? Uuid { get; set; }
     }
 }

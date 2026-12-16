@@ -224,6 +224,8 @@ namespace HardwareIds::Detail
     inline constexpr DEVPROPKEY DEVPKEY_Device_DeviceDesc_ = { { 0xA45C254E, 0xDF1C, 0x4EFD, { 0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0 } }, 2 };
     inline constexpr DEVPROPKEY DEVPKEY_Device_Service_ = { { 0xA45C254E, 0xDF1C, 0x4EFD, { 0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0 } }, 6 };
     inline constexpr DEVPROPKEY DEVPKEY_Device_FriendlyName_ = { { 0xA45C254E, 0xDF1C, 0x4EFD, { 0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0 } }, 14 };
+    inline constexpr DEVPROPKEY DEVPKEY_Device_BusNumber_ = { { 0xA45C254E, 0xDF1C, 0x4EFD, { 0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0 } }, 23 };
+    inline constexpr DEVPROPKEY DEVPKEY_Device_Address_ = { { 0xA45C254E, 0xDF1C, 0x4EFD, { 0x80, 0x20, 0x67, 0xD1, 0x46, 0xA8, 0x50, 0xE0 } }, 30 };
     inline constexpr DEVPROPKEY DEVPKEY_Device_InstanceId_ = { { 0x78C34FC8, 0x104A, 0x4ACA, { 0x9E, 0xA4, 0x52, 0x4D, 0x52, 0x99, 0x6E, 0x57 } }, 256 };
     inline constexpr DEVPROPKEY DEVPKEY_Device_DriverDate_ = { { 0xA8B865DD, 0x2E3D, 0x4094, { 0xAD, 0x97, 0xE5, 0x93, 0xA7, 0x0C, 0x75, 0xD6 } }, 2 };
     inline constexpr DEVPROPKEY DEVPKEY_Device_DriverVersion_ = { { 0xA8B865DD, 0x2E3D, 0x4094, { 0xAD, 0x97, 0xE5, 0x93, 0xA7, 0x0C, 0x75, 0xD6 } }, 3 };
@@ -234,6 +236,7 @@ namespace HardwareIds::Detail
     std::optional<DEVINST> LocateDevNode(const std::wstring& InInstanceId);
     NullableString GetInterfaceProperty(const std::wstring& InInterfacePath, const DEVPROPKEY& InKey);
     NullableString GetDevNodeProperty(DEVINST InDevInst, const DEVPROPKEY& InKey);
+    std::optional<std::uint32_t> GetDevNodeUInt32Property(DEVINST InDevInst, const DEVPROPKEY& InKey);
     std::optional<DateTime> GetDevNodeDateProperty(DEVINST InDevInst, const DEVPROPKEY& InKey);
 
     /// <summary>
@@ -340,6 +343,27 @@ namespace HardwareIds::Detail
     std::optional<EdidInfo> ParseEdid(const std::optional<Bytes>& InData);
     std::optional<DateTime> ParseBatteryManufactureDate(std::uint8_t InDay, std::uint8_t InMonth, std::uint16_t InYear);
     Bytes BluetoothAddressToBytes(std::uint64_t InAddress);
+
+    //
+    // NVIDIA GPUs, from the libraries of the NVIDIA driver: NVML for the UUID and the board serial number, NVAPI for the
+    // board serial number when NVML reports none.
+    //
+
+    struct NvidiaGpu
+    {
+        std::optional<std::uint32_t> Domain;   // Unknown when only NVAPI reported the GPU.
+        std::uint32_t Bus = 0;
+        std::optional<std::uint32_t> Device;   // Unknown when only NVAPI reported the GPU.
+        NullableString Uuid;
+        NullableString SerialNumber;
+    };
+
+    bool IsNvidiaInstanceId(std::wstring_view InInstanceId);
+    std::vector<NvidiaGpu> GetNvidiaGpus();
+    const NvidiaGpu* FindNvidiaGpu(const std::vector<NvidiaGpu>& InGpus, std::uint32_t InBusNumber, std::uint32_t InDevice);   // InBusNumber: the PCI segment, if any, above the 8 bits of the bus.
+    void MergeNvidiaBoardSerials(std::vector<NvidiaGpu>& InGpus, const std::vector<NvidiaGpu>& InBoardSerials);
+    NullableString DecodeNvidiaString(ByteSpan InBuffer);
+    NullableString FormatNvidiaBoardSerial(ByteSpan InBoardNumber);
 
     //
     // Network.

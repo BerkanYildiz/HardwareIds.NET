@@ -32,7 +32,7 @@
             ["memory_sticks"] = ["id", "manufacturer", "part_number", "serial_number", "capacity_in_gb", "clock_speed", "voltage", "channel"],
             ["batteries"] = ["id", "device_name", "manufacturer", "serial_number", "unique_id", "chemistry", "designed_capacity", "full_charged_capacity", "manufacture_date"],
             ["monitors"] = ["id", "manufacturer", "name", "product", "serial_number", "instance_id", "edid_hash", "manufacture_week", "manufacture_year"],
-            ["video_controllers"] = ["id", "name", "width", "height", "refresh_rate", "driver_date", "driver_version", "instance_id"],
+            ["video_controllers"] = ["id", "name", "width", "height", "refresh_rate", "driver_date", "driver_version", "instance_id", "serial_number", "uuid"],
             ["printers"] = ["id", "name", "port_name", "location", "width", "height"],
             ["users"] = ["id", "username", "full_name", "sid", "domain", "install_date"],
             ["operating_systems"] = ["id", "name", "version", "architecture", "registered_user", "serial_number", "install_date", "last_boot_up_time", "machine_guid", "sqm_machine_id", "hardware_profile_guid", "install_time", "machine_sid"],
@@ -58,7 +58,7 @@
             Hwid.MemorySticks.Add(new HwMemoryStick { Id = 0, Manufacturer = "M", PartNumber = "P", SerialNumber = "S", Capacity = "16 GB", ClockSpeed = "3200 MHz", Voltage = "1.20 V", Channel = "DIMM_A1" });
             Hwid.Batteries.Add(new HwBattery { Id = 0, DeviceName = "DELL 1234", Manufacturer = "SMP", SerialNumber = "1234", UniqueId = "1234SMPDELL 1234", Chemistry = "LION", DesignedCapacity = 56000, FullChargedCapacity = 50000, ManufactureDate = new DateTime(2023, 6, 15) });
             Hwid.Monitors.Add(new HwMonitor { Id = 0, Manufacturer = "DEL", Name = "N", Product = "4070", SerialNumber = "S", InstanceId = @"DISPLAY\DEL4070\5&1&0&UID0", EdidHash = new string('b', 64), ManufactureWeek = 12, ManufactureYear = 2020 });
-            Hwid.VideoControllers.Add(new HwVideo { Id = 0, Name = "GPU", Width = 1920, Height = 1080, RefreshRate = 60, DriverDate = new DateTime(2026, 1, 1), DriverVersion = "1.0", InstanceId = @"PCI\VEN_10DE&DEV_2206\4&1&0&0008" });
+            Hwid.VideoControllers.Add(new HwVideo { Id = 0, Name = "GPU", Width = 1920, Height = 1080, RefreshRate = 60, DriverDate = new DateTime(2026, 1, 1), DriverVersion = "1.0", InstanceId = @"PCI\VEN_10DE&DEV_2206\4&1&0&0008", SerialNumber = "1320000000000", Uuid = "GPU-00000000-1111-2222-3333-444444444444" });
             Hwid.Printers.Add(new HwPrinter { Id = 0, Name = "P", PortName = "PORT", Location = "", Width = 600, Height = 600 });
             Hwid.Users.Add(new HwUser { Id = 0, Username = "U", FullName = "F", SID = "S-1-5-21-1-2-3-1001", Domain = "D", InstallDate = default });
             Hwid.OperatingSystems.Add(new HwOperatingSystem { Id = 0, Name = "OS", Version = "10.0.26200", Architecture = "64-bit", RegisteredUser = "R", SerialNumber = "S", InstallDate = new DateTime(2024, 3, 7), LastBootUpTime = new DateTime(2026, 9, 15), MachineGuid = "78091cf1-42d6-49ff-94c1-9801ef1d86ab", SqmMachineId = "{BF3FCD95-BFFD-4541-863B-EED0F3F8A060}", HardwareProfileGuid = "{01835c06-61d4-4b4c-ae2e-94ad1b5f7e31}", InstallTime = new DateTime(2024, 3, 7, 9, 41, 27), MachineSid = "S-1-5-21-1-2-3" });

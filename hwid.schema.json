@@ -891,7 +891,7 @@
       "description": "A video controller.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "name", "width", "height", "refresh_rate", "driver_date", "driver_version", "instance_id"],
+      "required": ["id", "name", "width", "height", "refresh_rate", "driver_date", "driver_version", "instance_id", "serial_number", "uuid"],
       "properties": {
         "id": {
           "type": "integer",
@@ -933,6 +933,14 @@
         "instance_id": {
           "type": ["string", "null"],
           "description": "PnP device instance identifier."
+        },
+        "serial_number": {
+          "type": ["string", "null"],
+          "description": "Board serial number of an NVIDIA GPU, from NVML or else NVAPI: its text, or 32 hexadecimal digits when NVAPI returns binary. Null for other GPUs and for boards that store none (most GeForce boards)."
+        },
+        "uuid": {
+          "type": ["string", "null"],
+          "description": "UUID of an NVIDIA GPU, as NVML and nvidia-smi report it (\"GPU-\" followed by a GUID). Null for other GPUs and when NVML is not installed."
         }
       }
     },

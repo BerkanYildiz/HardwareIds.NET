@@ -46,13 +46,15 @@ set(HARDWAREIDS_SOURCES
     src/HardwareIds.cpp
     src/Json.cpp
     src/Network.cpp
+    src/Nvidia.cpp
     src/Smbios.cpp
     src/Storage.cpp
     src/System.cpp
     src/Tpm.cpp
     src/Wlan.cpp)
 
-# Only system libraries. wlanapi.dll, bthprops.cpl and winbrand.dll are optional and loaded at runtime.
+# Only system libraries. wlanapi.dll, bthprops.cpl and winbrand.dll are optional and loaded at runtime, like nvml.dll and
+# nvapi64.dll, which the NVIDIA driver installs.
 set(HARDWAREIDS_SYSTEM_LIBRARIES advapi32 bcrypt cfgmgr32 crypt32 iphlpapi ncrypt netapi32 tbs user32 winspool ws2_32)
 
 function(hardwareids_configure_target InTarget)

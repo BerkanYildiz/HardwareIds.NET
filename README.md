@@ -22,9 +22,11 @@ user can be recognised even on an entirely new computer sitting in the same plac
 
 - **Direct.** Everything is read from the Windows APIs: the SMBIOS table,
   storage and NDIS IOCTLs, the PnP configuration manager, the registry, the print spooler, the display configuration API,
-  the battery and Bluetooth APIs, WlanAPI, TPM Base Services and CNG. No WMI, no `winmgmt` service, no `WmiPrvSE` host.
+  the battery and Bluetooth APIs, WlanAPI, TPM Base Services and CNG, plus NVML and NVAPI, the libraries of the NVIDIA
+  driver, for NVIDIA GPUs. No WMI, no `winmgmt` service, no `WmiPrvSE` host.
 - **Fast.** A scan takes about 10 ms, plus a few hundred for the TPM's public keys and certificates (seconds on some
-  firmware, or while other applications use the TPM), which `ScanTpmKeys = false` leaves out.
+  firmware, or while other applications use the TPM), which `ScanTpmKeys = false` leaves out. Machines with an NVIDIA
+  GPU also spend the time NVML and NVAPI take to initialize.
 - **Dependency-free.** No third-party packages. Only `System.Text.Json` on .NET Framework, which is part of .NET 10.
 - **Works without elevation.** Restricted TPM fields and machine keys remain unavailable; network signatures require elevation.
 - **WMI-compatible values.** The historical fields hold the exact strings WMI reports, so identifiers collected by
@@ -49,7 +51,7 @@ user can be recognised even on an entirely new computer sitting in the same plac
 | `memory_sticks` | SMBIOS | Manufacturer, part number, serial, capacity, speed, slot |
 | `batteries` | Battery IOCTLs | Serial, unique ID, chemistry, capacities, manufacture date |
 | `monitors` | EDID (PnP registry) | Manufacturer, product code, serial, name, EDID hash, manufacture week and year, instance path |
-| `video_controllers` | PnP, display configuration API | Name, driver version and date, current mode, instance path |
+| `video_controllers` | PnP, display configuration API, NVML and NVAPI (NVIDIA) | Name, driver version and date, current mode, instance path, NVIDIA board serial and GPU UUID |
 | `printers` | Print spooler | Name, port, location, resolution |
 | `users` | `NetUserEnum` | Local accounts with their SIDs |
 | `operating_systems` | Registry, branding API | Edition, version, product ID, install date and time, machine GUID, hardware profile GUID, machine SID |
@@ -327,6 +329,10 @@ HardwareIdsSnapshot --indented --wifi=3 --lan --output snapshot.json
 - `ProcessorId` is the CPUID signature the firmware records in SMBIOS, as WMI reports it: identical for every CPU of the
   same model and stepping, not unique per chip, and all zeros under some hypervisors (Hyper-V, Azure).
 - `network_signatures` needs an elevated process; it is empty otherwise.
+- The `uuid` and `serial_number` of a video controller are only filled for NVIDIA GPUs, from `nvml.dll` and
+  `nvapi64.dll`, which the NVIDIA driver installs in the system directory (they are never loaded from anywhere else,
+  nor on machines without an NVIDIA adapter). Every NVIDIA GPU has a UUID, but most GeForce boards store no serial
+  number, which is then `null`. NVAPI's serial is written as text, or as 32 hexadecimal digits when it is binary.
 - `routers` lists only devices inside the subnets of the interface and never devices answering with a gateway's MAC,
   which filters out the proxy-ARP artefacts of statically routed hosts.
 - The Windows product key is deliberately not collected.

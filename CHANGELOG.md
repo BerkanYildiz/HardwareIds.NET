@@ -4,7 +4,19 @@ Notable changes to HardwareIds.NET and HardwareIds.Cpp. The format follows [Keep
 and the versions [Semantic Versioning](https://semver.org): a new serialized property is a minor version, a renamed or
 removed one a major version. The `Publish` workflow packs the section of the released version as the release notes.
 
-## [2.5.1] - Unreleased
+## [2.6.0] - Unreleased
+
+### Added
+
+- `serial_number` and `uuid` in `video_controllers` (.NET and C++): the board serial number and the UUID of NVIDIA GPUs,
+  from NVML (`nvml.dll`) and, for the serial number when NVML has none, NVAPI (`nvapi64.dll`). Both libraries come with
+  the NVIDIA driver; they are loaded from the system directory only, and only when an NVIDIA adapter is present. Both
+  properties are `null` for other GPUs, and the serial number for boards that store none, as most GeForce boards do.
+
+### Changed
+
+- The JSON schema requires `serial_number` and `uuid` in `video_controllers`: a snapshot from 2.5.0 validates against the
+  schema of 2.5.0, not this one.
 
 ### Security
 

@@ -757,6 +757,23 @@ namespace HardwareIds::Detail
         return DecodePropertyString(Value, Type);
     }
 
+    std::optional<std::uint32_t> GetDevNodeUInt32Property(DEVINST InDevInst, const DEVPROPKEY& InKey)
+    {
+        DEVPROPTYPE Type = 0;
+        auto Value = ReadProperty([&](std::uint8_t* InBuffer, ULONG& InSize, DEVPROPTYPE& OutType)
+        {
+            return CM_Get_DevNode_PropertyW(InDevInst, &InKey, &OutType, InBuffer, &InSize, 0);
+        }, Type);
+
+        // Properties documented as INT32, such as the bus number and the address, are reported as UINT32 by some versions of Windows.
+        if (!Value || (Type != DEVPROP_TYPE_INT32 && Type != DEVPROP_TYPE_UINT32) || Value->size() < 4)
+            return std::nullopt;
+
+        std::uint32_t Result;
+        std::memcpy(&Result, Value->data(), sizeof(Result));
+        return Result;
+    }
+
     std::optional<DateTime> GetDevNodeDateProperty(DEVINST InDevInst, const DEVPROPKEY& InKey)
     {
         DEVPROPTYPE Type = 0;

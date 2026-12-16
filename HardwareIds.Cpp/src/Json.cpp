@@ -387,6 +387,8 @@ namespace HardwareIds
             W.Name("driver_date"); W.Date(T.DriverDate);
             W.Name("driver_version"); W.String(T.DriverVersion);
             W.Name("instance_id"); W.String(T.InstanceId);
+            W.Name("serial_number"); W.String(T.SerialNumber);
+            W.Name("uuid"); W.String(T.Uuid);
         });
 
         WriteList(W, "printers", InHwid.Printers, [&](const HwPrinter& T)

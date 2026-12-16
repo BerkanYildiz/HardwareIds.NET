@@ -982,6 +982,91 @@ namespace
     }
 
     //
+    // NVIDIA GPUs.
+    //
+
+    TEST(Nvidia_InstanceIdsAreRecognisedByTheirVendor)
+    {
+        CHECK(IsNvidiaInstanceId(LR"(PCI\VEN_10DE&DEV_2206&SUBSYS_00000000&REV_A1\4&1&0&0008)"));
+        CHECK(IsNvidiaInstanceId(LR"(pci\ven_10de&dev_2206\4&1&0&0008)"));
+        CHECK(!IsNvidiaInstanceId(LR"(PCI\VEN_8086&DEV_191D\3&1&0&10)"));
+        CHECK(!IsNvidiaInstanceId(LR"(SWD\VEN_10DE&DEV_2206)"));
+        CHECK(!IsNvidiaInstanceId(LR"(PCI\VEN_10DE)"));
+        CHECK(!IsNvidiaInstanceId(L""));
+    }
+
+    TEST(Nvidia_StringsStopAtTheNullCharacter)
+    {
+        std::string_view Uuid = "GPU-00000000-1111-2222-3333-444444444444";
+        Bytes Buffer(96, 0xCC);
+        std::memcpy(Buffer.data(), Uuid.data(), Uuid.size());
+        Buffer[Uuid.size()] = 0;
+
+        CHECK_EQ(DecodeNvidiaString(Buffer), L"GPU-00000000-1111-2222-3333-444444444444");
+        CHECK_EQ(DecodeNvidiaString(Bytes{ ' ', '1', '3', ' ', 0, 'X' }), L"13");
+        CHECK_EQ(DecodeNvidiaString(Bytes{ 'A', 'B' }), L"AB");
+        CHECK_EQ(DecodeNvidiaString(Bytes(30, 0)), std::nullopt);
+        CHECK_EQ(DecodeNvidiaString(Bytes{ ' ', ' ', 0 }), std::nullopt);
+    }
+
+    TEST(Nvidia_BoardSerialsAreTextOrHexadecimal)
+    {
+        auto Board = [](std::string_view InText)
+        {
+            Bytes Result(16, 0);
+            std::memcpy(Result.data(), InText.data(), InText.size());
+            return Result;
+        };
+
+        auto Trailing = Board("1320");
+        Trailing[10] = 0x41;
+
+        CHECK_EQ(FormatNvidiaBoardSerial(Board("1320000000000")), L"1320000000000");
+        CHECK_EQ(FormatNvidiaBoardSerial(Board("0123456789ABCDEF")), L"0123456789ABCDEF");
+        CHECK_EQ(FormatNvidiaBoardSerial(FromHex("0102030405060708090A0B0C0D0E0F10")), L"0102030405060708090A0B0C0D0E0F10");
+        CHECK_EQ(FormatNvidiaBoardSerial(Trailing), L"31333230000000000000410000000000");
+        CHECK_EQ(FormatNvidiaBoardSerial(Board("  ")), L"20200000000000000000000000000000");
+        CHECK_EQ(FormatNvidiaBoardSerial(Bytes(16, 0x00)), std::nullopt);
+        CHECK_EQ(FormatNvidiaBoardSerial(Bytes(16, 0xFF)), std::nullopt);
+    }
+
+    TEST(Nvidia_GpusAreMatchedByTheirPciLocation)
+    {
+        std::vector<NvidiaGpu> Gpus = { { .Bus = 1, .Device = 0, .Uuid = L"GPU-A" }, { .Bus = 2, .Device = 0, .Uuid = L"GPU-B" } };
+
+        CHECK_EQ(FindNvidiaGpu(Gpus, 1, 0)->Uuid, L"GPU-A");
+        CHECK_EQ(FindNvidiaGpu(Gpus, 2, 0)->Uuid, L"GPU-B");
+        CHECK(FindNvidiaGpu(Gpus, 1, 1) == nullptr);
+        CHECK(FindNvidiaGpu(Gpus, 3, 0) == nullptr);
+
+        // NVAPI gives no device number: a GPU only it reported matches any device on its bus.
+        std::vector<NvidiaGpu> BusOnly = { { .Bus = 4, .SerialNumber = L"1320000000000" } };
+        CHECK_EQ(FindNvidiaGpu(BusOnly, 4, 0)->SerialNumber, L"1320000000000");
+
+        // The PCI segment, when Windows reports it above the 8 bits of the bus, tells GPUs of different domains apart;
+        // without it, two GPUs at the same bus and device match neither.
+        std::vector<NvidiaGpu> Domains = { { .Domain = 0, .Bus = 1, .Device = 0, .Uuid = L"GPU-A" }, { .Domain = 1, .Bus = 1, .Device = 0, .Uuid = L"GPU-B" } };
+        CHECK_EQ(FindNvidiaGpu(Domains, 0x101, 0)->Uuid, L"GPU-B");
+        CHECK(FindNvidiaGpu(Domains, 0x201, 0) == nullptr);
+        CHECK(FindNvidiaGpu(Domains, 1, 0) == nullptr);
+    }
+
+    TEST(Nvidia_BoardSerialsFillTheGpusNvmlReported)
+    {
+        std::vector<NvidiaGpu> Gpus = { { .Bus = 1, .Device = 0, .Uuid = L"GPU-A" }, { .Bus = 2, .Device = 0, .Uuid = L"GPU-B", .SerialNumber = L"NVML" }, { .Bus = 3, .Device = 0 }, { .Bus = 3, .Device = 1 } };
+        MergeNvidiaBoardSerials(Gpus, { { .Bus = 1, .SerialNumber = L"S1" }, { .Bus = 2, .SerialNumber = L"S2" }, { .Bus = 3, .SerialNumber = L"S3" }, { .Bus = 5, .SerialNumber = L"S5" } });
+
+        CHECK(Gpus.size() == 5);
+        CHECK_EQ(Gpus[0].SerialNumber, L"S1");
+        CHECK_EQ(Gpus[1].SerialNumber, L"NVML");
+        CHECK_EQ(Gpus[2].SerialNumber, std::nullopt);
+        CHECK_EQ(Gpus[3].SerialNumber, std::nullopt);
+        CHECK(Gpus[4].Bus == 5 && !Gpus[4].Device);
+        CHECK_EQ(Gpus[4].Uuid, std::nullopt);
+        CHECK_EQ(Gpus[4].SerialNumber, L"S5");
+    }
+
+    //
     // Network.
     //
 
@@ -1262,7 +1347,7 @@ namespace
         Hwid.Batteries.push_back({ .Id = 0, .DeviceName = L"Battery 1", .Manufacturer = L"SMP", .SerialNumber = L"1234", .UniqueId = L"1234SMPBattery 1", .Chemistry = L"LION", .DesignedCapacity = 56000, .FullChargedCapacity = 50000, .ManufactureDate = MakeDate(2023, 6, 15) });
         Hwid.Batteries.push_back({ .Id = 1, .Chemistry = L"" });
         Hwid.Monitors.push_back({ .Id = 0, .Manufacturer = L"DEL", .Name = L"DELL U2415", .Product = L"4070", .SerialNumber = L"0", .InstanceId = L"DISPLAY/DEL4070", .EdidHash = std::wstring(64, L'b'), .ManufactureWeek = 12, .ManufactureYear = 2020 });
-        Hwid.VideoControllers.push_back({ .Id = 0, .Name = L"Synthetic GPU", .Width = 2560, .Height = 1440, .RefreshRate = 144, .DriverDate = MakeDate(2025, 9, 30), .DriverVersion = L"32.0.15.6094", .InstanceId = L"PCI/VEN_10DE" });
+        Hwid.VideoControllers.push_back({ .Id = 0, .Name = L"Synthetic GPU", .Width = 2560, .Height = 1440, .RefreshRate = 144, .DriverDate = MakeDate(2025, 9, 30), .DriverVersion = L"32.0.15.6094", .InstanceId = L"PCI/VEN_10DE", .SerialNumber = L"1320000000000", .Uuid = std::nullopt });
         Hwid.Printers.push_back({ .Id = 0, .Name = L"Microsoft Print to PDF", .PortName = L"PORTPROMPT:", .Location = L"", .Width = 600, .Height = 600 });
         Hwid.Users.push_back({ .Id = 0, .Username = L"Synth", .FullName = L"", .SID = L"S-1-5-21-1000000001-2000000002-3000000003-1001", .Domain = L"DESKTOP-SYNTH" });
         Hwid.OperatingSystems.push_back({ .Id = 0, .Name = L"Windows 11 Pro", .Version = L"10.0.26200", .Architecture = L"64-bit", .RegisteredUser = L"Synth", .SerialNumber = L"00330-80000-00000-AA000", .InstallDate = MakeDate(2024, 3, 7), .LastBootUpTime = { Ticks(2026, 9, 15, 7, 1, 2, 1) }, .MachineGuid = L"3c9a7e15-6b2d-4f80-a1c4-5e7d9b0f2a63", .SqmMachineId = L"{D41E7A93-0B5C-4F28-9E61-7A3C2B8F4D05}", .HardwareProfileGuid = L"{a7f3c912-5e04-4b6d-8c21-f09e3d7b6a48}", .InstallTime = DateTime{ Ticks(2024, 3, 7, 9, 41, 27, 5000000) }, .MachineSid = L"S-1-5-21-1000000001-2000000002-3000000003" });
@@ -1291,7 +1376,7 @@ namespace
         R"("batteries":[{"id":0,"device_name":"Battery 1","manufacturer":"SMP","serial_number":"1234","unique_id":"1234SMPBattery 1","chemistry":"LION","designed_capacity":56000,"full_charged_capacity":50000,"manufacture_date":"2023-06-15T00:00:00"},)"
         R"({"id":1,"device_name":null,"manufacturer":null,"serial_number":null,"unique_id":null,"chemistry":"","designed_capacity":0,"full_charged_capacity":0,"manufacture_date":null}],)"
         R"("monitors":[{"id":0,"manufacturer":"DEL","name":"DELL U2415","product":"4070","serial_number":"0","instance_id":"DISPLAY/DEL4070","edid_hash":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","manufacture_week":12,"manufacture_year":2020}],)"
-        R"("video_controllers":[{"id":0,"name":"Synthetic GPU","width":2560,"height":1440,"refresh_rate":144,"driver_date":"2025-09-30T00:00:00","driver_version":"32.0.15.6094","instance_id":"PCI/VEN_10DE"}],)"
+        R"("video_controllers":[{"id":0,"name":"Synthetic GPU","width":2560,"height":1440,"refresh_rate":144,"driver_date":"2025-09-30T00:00:00","driver_version":"32.0.15.6094","instance_id":"PCI/VEN_10DE","serial_number":"1320000000000","uuid":null}],)"
         R"("printers":[{"id":0,"name":"Microsoft Print to PDF","port_name":"PORTPROMPT:","location":"","width":600,"height":600}],)"
         R"("users":[{"id":0,"username":"Synth","full_name":"","sid":"S-1-5-21-1000000001-2000000002-3000000003-1001","domain":"DESKTOP-SYNTH","install_date":"0001-01-01T00:00:00"}],)"
         R"("operating_systems":[{"id":0,"name":"Windows 11 Pro","version":"10.0.26200","architecture":"64-bit","registered_user":"Synth","serial_number":"00330-80000-00000-AA000","install_date":"2024-03-07T00:00:00","last_boot_up_time":"2026-09-15T07:01:02.0000001","machine_guid":"3c9a7e15-6b2d-4f80-a1c4-5e7d9b0f2a63","sqm_machine_id":"{D41E7A93-0B5C-4F28-9E61-7A3C2B8F4D05}","hardware_profile_guid":"{a7f3c912-5e04-4b6d-8c21-f09e3d7b6a48}","install_time":"2024-03-07T09:41:27.5","machine_sid":"S-1-5-21-1000000001-2000000002-3000000003"}],)"

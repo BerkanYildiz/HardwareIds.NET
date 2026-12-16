@@ -25,6 +25,8 @@
         public const uint CM_GET_DEVICE_INTERFACE_LIST_PRESENT = 0x00000000;
         public const uint CM_GETIDLIST_FILTER_PRESENT = 0x00000100;
         public const uint CM_GETIDLIST_FILTER_CLASS = 0x00000200;
+        public const uint DEVPROP_TYPE_INT32 = 0x00000006;
+        public const uint DEVPROP_TYPE_UINT32 = 0x00000007;
         public const uint DEVPROP_TYPE_FILETIME = 0x00000010;
         public const uint DEVPROP_TYPE_STRING = 0x00000012;
 
@@ -36,6 +38,8 @@
         public static readonly DEVPROPKEY DEVPKEY_Device_DeviceDesc = new("A45C254E-DF1C-4EFD-8020-67D146A850E0", 2);
         public static readonly DEVPROPKEY DEVPKEY_Device_Service = new("A45C254E-DF1C-4EFD-8020-67D146A850E0", 6);
         public static readonly DEVPROPKEY DEVPKEY_Device_FriendlyName = new("A45C254E-DF1C-4EFD-8020-67D146A850E0", 14);
+        public static readonly DEVPROPKEY DEVPKEY_Device_BusNumber = new("A45C254E-DF1C-4EFD-8020-67D146A850E0", 23);
+        public static readonly DEVPROPKEY DEVPKEY_Device_Address = new("A45C254E-DF1C-4EFD-8020-67D146A850E0", 30);
         public static readonly DEVPROPKEY DEVPKEY_Device_InstanceId = new("78C34FC8-104A-4ACA-9EA4-524D52996E57", 256);
         public static readonly DEVPROPKEY DEVPKEY_Device_DriverDate = new("A8B865DD-2E3D-4094-AD97-E593A70C75D6", 2);
         public static readonly DEVPROPKEY DEVPKEY_Device_DriverVersion = new("A8B865DD-2E3D-4094-AD97-E593A70C75D6", 3);
@@ -148,6 +152,18 @@
         {
             var Value = ReadProperty((byte* InBuffer, ref uint InSize, out uint OutType) => CM_Get_DevNode_PropertyW(InDevInst, ref InKey, out OutType, InBuffer, ref InSize, 0), out var Type);
             return Value != null && Type == DEVPROP_TYPE_STRING ? DecodeString(Value) : null;
+        }
+
+        /// <summary>
+        /// Gets a 32-bit integer property of a device node, as an unsigned value. Properties documented as INT32, such as
+        /// the bus number and the address, are reported as UINT32 by some versions of Windows, so both types are accepted.
+        /// </summary>
+        /// <param name="InDevInst">The device node.</param>
+        /// <param name="InKey">The property key.</param>
+        public static uint? GetDevNodeUInt32Property(uint InDevInst, DEVPROPKEY InKey)
+        {
+            var Value = ReadProperty((byte* InBuffer, ref uint InSize, out uint OutType) => CM_Get_DevNode_PropertyW(InDevInst, ref InKey, out OutType, InBuffer, ref InSize, 0), out var Type);
+            return Value != null && (Type == DEVPROP_TYPE_INT32 || Type == DEVPROP_TYPE_UINT32) && Value.Length >= 4 ? BitConverter.ToUInt32(Value, 0) : null;
         }
 
         /// <summary>

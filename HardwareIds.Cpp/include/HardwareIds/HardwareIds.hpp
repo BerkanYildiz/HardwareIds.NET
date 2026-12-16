@@ -210,6 +210,8 @@ namespace HardwareIds
         DateTime DriverDate;
         NullableString DriverVersion;
         NullableString InstanceId;
+        NullableString SerialNumber;    // NVIDIA GPUs: the board serial number, from NVML or else NVAPI (none on most GeForce boards).
+        NullableString Uuid;            // NVIDIA GPUs: "GPU-" followed by a GUID, from NVML.
     };
 
     struct HwPrinter

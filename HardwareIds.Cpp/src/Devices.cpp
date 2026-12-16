@@ -207,8 +207,16 @@ namespace HardwareIds::Detail
     void RetrieveVideoControllers(Hwid& InHwid)
     {
         auto DisplayModes = GetActiveDisplayModes();
+        auto InstanceIds = GetDeviceIds(GUID_DEVCLASS_DISPLAY_);
 
-        for (const auto& InstanceId : GetDeviceIds(GUID_DEVCLASS_DISPLAY_))
+        //
+        // The NVIDIA libraries are only loaded when an NVIDIA adapter is present, since initializing NVML takes time.
+        //
+
+        auto HasNvidiaGpu = std::any_of(InstanceIds.begin(), InstanceIds.end(), [](const std::wstring& InInstanceId) { return IsNvidiaInstanceId(InInstanceId); });
+        auto NvidiaGpus = HasNvidiaGpu ? GetNvidiaGpus() : std::vector<NvidiaGpu>{};
+
+        for (const auto& InstanceId : InstanceIds)
         {
             auto DevNode = LocateDevNode(InstanceId);
 
@@ -217,6 +225,18 @@ namespace HardwareIds::Detail
 
             auto Mode = std::find_if(DisplayModes.begin(), DisplayModes.end(), [&](const DisplayMode& InMode) { return EqualsIgnoreCase(InMode.InstanceId, InstanceId); });
             auto HasMode = Mode != DisplayModes.end();
+            const NvidiaGpu* Gpu = nullptr;
+
+            if (IsNvidiaInstanceId(InstanceId))
+            {
+                // For a PCI device, the address holds the device number in its upper 16 bits and the function number in its lower 16 bits.
+                // NVML numbers the bus within its PCI domain; FindNvidiaGpu masks the segment out of the bus number.
+                if (auto Bus = GetDevNodeUInt32Property(*DevNode, DEVPKEY_Device_BusNumber_))
+                {
+                    if (auto Address = GetDevNodeUInt32Property(*DevNode, DEVPKEY_Device_Address_))
+                        Gpu = FindNvidiaGpu(NvidiaGpus, *Bus, *Address >> 16);
+                }
+            }
 
             HwVideo Entry;
             Entry.Id = static_cast<int>(InHwid.VideoControllers.size());
@@ -227,6 +247,8 @@ namespace HardwareIds::Detail
             Entry.DriverDate = GetDevNodeDateProperty(*DevNode, DEVPKEY_Device_DriverDate_).value_or(DateTime{});
             Entry.DriverVersion = GetDevNodeProperty(*DevNode, DEVPKEY_Device_DriverVersion_);
             Entry.InstanceId = InstanceId;
+            Entry.SerialNumber = Gpu ? Gpu->SerialNumber : NullableString{};
+            Entry.Uuid = Gpu ? Gpu->Uuid : NullableString{};
             InHwid.VideoControllers.push_back(std::move(Entry));
         }
     }
