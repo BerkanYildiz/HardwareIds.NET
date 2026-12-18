@@ -1991,14 +1991,23 @@ namespace
         CHECK(!SetTpmPublicBlob(Key, Blob));
     }
 
-    TEST(Tpm_CertificateDecodesUtcValidityAndRejectsTrailingData)
+    /// <summary>
+    /// Decodes a synthetic public ECDSA certificate; no private key is stored in this fixture.
+    /// </summary>
+    Bytes SyntheticTpmCertificate()
     {
-        // A synthetic public ECDSA certificate; no private key is stored in this fixture.
         const wchar_t* Encoded = L"MIIBxjCCASegAwIBAgIIB3g80O3TETIwCgYIKoZIzj0EAwIwJDEiMCAGA1UEAxMZU3ludGhldGljIFRQTSBDZXJ0aWZpY2F0ZTAgFw0yNTAxMDEwMDAwMDBaGA85OTk5MTIzMTIzNTk1OVowJDEiMCAGA1UEAxMZU3ludGhldGljIFRQTSBDZXJ0aWZpY2F0ZTCBmzAQBgcqhkjOPQIBBgUrgQQAIwOBhgAEAFPSWY50SndDUzDIYkkksmknm6Y++kFx30vgP+XEixvhdGwiu7Ael3VOyf2MfAE+JVCmDiLAZv1vo/EVKXU07MzUAbUxqneRlV44y93HbO/8Lcgld0fsICZFRtNQTTa/Hs/5nNXvTLcgJb83F4Ht4Qqso1yCpryQPkRIGy1ZkhFgs1sgMAoGCCqGSM49BAMCA4GMADCBiAJCAa/hx8c93ZNhVO1NoOqZc4DVnlR4I2+kPXMTTykWA7OfMXIE0D57CIkYQbC5z7eXTGyEAzCD/Kmez5doHulkxnEIAkIAnymo0FSSoSzmWhux7c4Omnqo7vao8V5+cgHp87xzk0PQYsc+sM5xZCBvDskrp5hoUr8A7v9e60YQQPTxkqXKnPo=";
         DWORD Size = 0;
         CHECK(CryptStringToBinaryW(Encoded, 0, CRYPT_STRING_BASE64, nullptr, &Size, nullptr, nullptr));
         Bytes Der(Size);
         CHECK(CryptStringToBinaryW(Encoded, 0, CRYPT_STRING_BASE64, Der.data(), &Size, nullptr, nullptr));
+        Der.resize(Size);
+        return Der;
+    }
+
+    TEST(Tpm_CertificateDecodesUtcValidityAndRejectsTrailingData)
+    {
+        auto Der = SyntheticTpmCertificate();
         auto Certificate = ParseTpmCertificate(Der, L"Synthetic");
         CHECK(Certificate.has_value());
         CHECK_EQ(Certificate->Subject, L"CN=Synthetic TPM Certificate");
@@ -2012,6 +2021,236 @@ namespace
         CHECK(!IsTpmCertificateDer(Bytes{ 0x30, 0x80, 0, 0 }));
         CHECK(!IsTpmCertificateDer(Bytes{ 0x30, 0x81, 1, 0 }));
         CHECK(!IsTpmCertificateDer(Bytes{ 0x30, 0x84, 255, 255, 255, 255 }));
+    }
+
+    /// <summary>
+    /// Writes a synthetic 32-bit TPM wire value.
+    /// </summary>
+    void WriteTpmWord(Bytes& InBytes, std::size_t InOffset, std::uint32_t InValue)
+    {
+        for (std::size_t I = 0; I < 4; I++) InBytes[InOffset + I] = static_cast<std::uint8_t>(InValue >> (24 - I * 8));
+    }
+
+    /// <summary>
+    /// Encodes handles as the entries of a TPM_CAP_HANDLES reply.
+    /// </summary>
+    Bytes TpmHandleEntries(std::initializer_list<std::uint32_t> InHandles)
+    {
+        Bytes Result;
+        for (auto Handle : InHandles) { Result.resize(Result.size() + 4); WriteTpmWord(Result, Result.size() - 4, Handle); }
+        return Result;
+    }
+
+    /// <summary>
+    /// Builds a synthetic TPM2_NV_ReadPublic reply with a SHA-256 name.
+    /// </summary>
+    Bytes TpmNvPublicResponse(std::uint32_t InIndex, std::uint32_t InAttributes, std::uint32_t InSize, std::size_t InPolicySize = 0)
+    {
+        Bytes Result(12 + 14 + InPolicySize + 2 + 34);
+        Result[0] = 0x80;
+        Result[1] = 0x01;
+        WriteTpmWord(Result, 2, static_cast<std::uint32_t>(Result.size()));
+        Result[11] = static_cast<std::uint8_t>(14 + InPolicySize);
+        WriteTpmWord(Result, 12, InIndex);
+        Result[17] = 0x0B;
+        WriteTpmWord(Result, 18, InAttributes);
+        Result[23] = static_cast<std::uint8_t>(InPolicySize);
+        Result[24 + InPolicySize] = static_cast<std::uint8_t>(InSize >> 8);
+        Result[25 + InPolicySize] = static_cast<std::uint8_t>(InSize);
+        Result[27 + InPolicySize] = 34;
+        return Result;
+    }
+
+    /// <summary>
+    /// Builds a synthetic password-session TPM2_NV_Read reply.
+    /// </summary>
+    Bytes TpmNvReadResponse(const Bytes& InData)
+    {
+        Bytes Result(16 + InData.size() + 5);
+        Result[0] = 0x80;
+        Result[1] = 0x02;
+        WriteTpmWord(Result, 2, static_cast<std::uint32_t>(Result.size()));
+        WriteTpmWord(Result, 10, static_cast<std::uint32_t>(2 + InData.size()));
+        Result[14] = static_cast<std::uint8_t>(InData.size() >> 8);
+        Result[15] = static_cast<std::uint8_t>(InData.size());
+        std::copy(InData.begin(), InData.end(), Result.begin() + 16);
+        Result[18 + InData.size()] = 1;
+        return Result;
+    }
+
+    /// <summary>
+    /// Concatenates byte buffers.
+    /// </summary>
+    Bytes Concat(std::initializer_list<ByteSpan> InParts)
+    {
+        Bytes Result;
+        for (auto Part : InParts) Result.insert(Result.end(), Part.begin(), Part.end());
+        return Result;
+    }
+
+    TEST(Tpm_NvCommandsUseTheTpmWireFormat)
+    {
+        CHECK_EQ(BuildTpmNvReadPublicCommand(0x01C00100), (Bytes{ 0x80, 0x01, 0, 0, 0, 14, 0, 0, 0x01, 0x69, 0x01, 0xC0, 0x01, 0x00 }));
+        CHECK_EQ(BuildTpmNvReadCommand(0x01C00002, 0x381, 0x800), (Bytes
+        {
+            0x80, 0x02, 0, 0, 0, 35, 0, 0, 0x01, 0x4E,
+            0x01, 0xC0, 0x00, 0x02, 0x01, 0xC0, 0x00, 0x02,
+            0, 0, 0, 9, 0x40, 0, 0, 0x09, 0, 0, 0, 0, 0,
+            0x03, 0x81, 0x08, 0x00,
+        }));
+    }
+
+    TEST(Tpm_HandlesAdvancePagesAndRejectForeignOrUnorderedHandles)
+    {
+        std::vector<std::uint32_t> Handles;
+        bool More = false;
+        std::uint32_t Next = 0;
+        CHECK(ParseTpmHandles(TpmResponse(1, 2, TpmHandleEntries({ 0x01C00002, 0x01C0000A }), true), 0x01C00000, Handles, More, Next));
+        CHECK_EQ(Handles, (std::vector<std::uint32_t>{ 0x01C00002, 0x01C0000A }));
+        CHECK(More);
+        CHECK_EQ(Next, 0x01C0000Bu);
+        CHECK(ParseTpmHandles(TpmResponse(1, 0, {}), 0x01C00100, Handles, More, Next));
+        CHECK(!More);
+        CHECK_EQ(Next, 0x01C00100u);
+
+        CHECK(!ParseTpmHandles(TpmResponse(1, 2, TpmHandleEntries({ 0x01C0000A, 0x01C00002 })), 0x01C00000, Handles, More, Next));
+        CHECK(!ParseTpmHandles(TpmResponse(1, 1, TpmHandleEntries({ 0x01BFFFFF })), 0x01C00000, Handles, More, Next));
+        CHECK(!ParseTpmHandles(TpmResponse(1, 1, TpmHandleEntries({ 0x81000001 })), 0x01C00000, Handles, More, Next));
+        CHECK(!ParseTpmHandles(TpmResponse(1, 2, TpmHandleEntries({ 0x01C00002 })), 0x01C00000, Handles, More, Next));
+        CHECK(!ParseTpmHandles(TpmResponse(1, 0, {}, true), 0x01C00000, Handles, More, Next));
+        CHECK(!ParseTpmHandles(TpmResponse(6, 1, TpmHandleEntries({ 0x01C00002 })), 0x01C00000, Handles, More, Next));
+        CHECK_EQ(Handles.size(), 2u);
+    }
+
+    TEST(Tpm_NvPublicReturnsTheAttributesAndSizeOfTheRequestedIndexOnly)
+    {
+        const auto Valid = TpmNvPublicResponse(0x01C00100, 0x62070408, 1979);
+        std::uint32_t Attributes = 0, Size = 0;
+        CHECK(ParseTpmNvPublic(Valid, 0x01C00100, Attributes, Size));
+        CHECK_EQ(Attributes, 0x62070408u);
+        CHECK_EQ(Size, 1979u);
+        CHECK(ParseTpmNvPublic(TpmNvPublicResponse(0x01C00002, 0x62070408, 897, 32), 0x01C00002, Attributes, Size));
+        CHECK_EQ(Size, 897u);
+        CHECK(!ParseTpmNvPublic(Valid, 0x01C00101, Attributes, Size));
+
+        for (std::size_t Length = 0; Length < Valid.size(); Length++)
+        {
+            Bytes Truncated(Valid.begin(), Valid.begin() + static_cast<std::ptrdiff_t>(Length));
+            if (Truncated.size() >= 6) WriteTpmWord(Truncated, 2, static_cast<std::uint32_t>(Truncated.size()));
+            CHECK(!ParseTpmNvPublic(Truncated, 0x01C00100, Attributes, Size));
+        }
+
+        auto Mismatched = Valid;
+        Mismatched[11]++;
+        CHECK(!ParseTpmNvPublic(Mismatched, 0x01C00100, Attributes, Size));
+        auto Trailing = Valid;
+        Trailing.push_back(0);
+        WriteTpmWord(Trailing, 2, static_cast<std::uint32_t>(Trailing.size()));
+        CHECK(!ParseTpmNvPublic(Trailing, 0x01C00100, Attributes, Size));
+    }
+
+    TEST(Tpm_NvIndexIsReadOnlyWhenAFailedAuthorizationCannotCountTowardLockout)
+    {
+        constexpr std::uint32_t Certificate = 0x62070408;
+        CHECK(CanReadTpmNvIndex(Certificate));
+        CHECK(!CanReadTpmNvIndex(Certificate & ~0x02000000u));
+        CHECK(!CanReadTpmNvIndex(Certificate & ~0x00040000u));
+        CHECK(!CanReadTpmNvIndex(Certificate & ~0x20000000u));
+        CHECK(!CanReadTpmNvIndex(Certificate | 0x10000000u));
+        CHECK(!CanReadTpmNvIndex(Certificate | 0x00000010u));
+    }
+
+    TEST(Tpm_NvReadReturnsExactlyTheRequestedBytes)
+    {
+        Bytes Data(300);
+        for (std::size_t I = 0; I < Data.size(); I++) Data[I] = static_cast<std::uint8_t>(I);
+        CHECK_EQ(ParseTpmNvRead(TpmNvReadResponse(Data), 300), std::optional<Bytes>(Data));
+        CHECK(!ParseTpmNvRead(TpmNvReadResponse(Data), 512));
+        auto Untagged = TpmNvReadResponse(Data);
+        Untagged[1] = 0x01;
+        CHECK(!ParseTpmNvRead(Untagged, 300));
+        auto Overflowing = TpmNvReadResponse(Data);
+        WriteTpmWord(Overflowing, 10, 0x10000);
+        CHECK(!ParseTpmNvRead(Overflowing, 300));
+        auto Truncated = TpmNvReadResponse(Data);
+        Truncated.resize(100);
+        WriteTpmWord(Truncated, 2, 100);
+        CHECK(!ParseTpmNvRead(Truncated, 300));
+    }
+
+    TEST(Tpm_DerSequencesSplitConcatenatedCertificatesAndStopAtPaddingOrPartialData)
+    {
+        const auto Certificate = SyntheticTpmCertificate();
+        const Bytes Padding(37, 0xFF);
+        const auto Data = Concat({ Certificate, Certificate, Padding });
+        std::vector<Bytes> Items;
+        CHECK_EQ(SplitTpmDerSequences(Data, 0, Items), Certificate.size() * 2);
+        CHECK_EQ(Items, (std::vector<Bytes>{ Certificate, Certificate }));
+        CHECK(IsTpmNvPadding(Data, Certificate.size() * 2));
+        CHECK(!IsTpmNvPadding(Data, Certificate.size()));
+
+        Items.clear();
+        CHECK_EQ(SplitTpmDerSequences(ByteSpan(Data).first(Certificate.size() + 10), 0, Items), Certificate.size());
+        CHECK_EQ(Items.size(), 1u);
+        CHECK_EQ(SplitTpmDerSequences(Bytes{ 0x30, 0x84, 0xFF, 0xFF, 0xFF, 0xFF }, 0, Items), 0u);
+        CHECK_EQ(SplitTpmDerSequences(Bytes{ 0x30, 0x80, 0, 0 }, 0, Items), 0u);
+        CHECK_EQ(SplitTpmDerSequences(Bytes{ 0x02, 0x01, 0 }, 0, Items), 0u);
+        CHECK_EQ(Items.size(), 1u);
+    }
+
+    TEST(Tpm_NvCertificatesFollowAChainCertificateIntoTheNextIndex)
+    {
+        const auto Certificate = SyntheticTpmCertificate();
+        const auto Chain = Concat({ Certificate, Certificate, Certificate });
+        const auto Split = Certificate.size() + 50;
+        HwTpm Device;
+        AddTpmNvCertificates(Device,
+        {
+            { 0x01C00002, Concat({ Certificate, Bytes(16) }) },
+            { 0x01C0000A, std::nullopt },
+            { 0x01C00100, Bytes(Chain.begin(), Chain.begin() + static_cast<std::ptrdiff_t>(Split)) },
+            { 0x01C00101, Concat({ ByteSpan(Chain).subspan(Split), Bytes(8, 0xFF) }) },
+        });
+
+        CHECK(Device.Errors.empty());
+        std::vector<NullableString> Sources;
+        for (const auto& Item : Device.Certificates) Sources.push_back(Item.Source);
+        CHECK_EQ(Sources, (std::vector<NullableString>{ L"NV/0x01C00002", L"NV/0x01C00100", L"NV/0x01C00100", L"NV/0x01C00101" }));
+        for (const auto& Item : Device.Certificates) CHECK_EQ(Item.Sha256, Sha256Hex(Certificate));
+    }
+
+    TEST(Tpm_NvCertificatesReportABrokenChainAndForeignData)
+    {
+        const auto Certificate = SyntheticTpmCertificate();
+        const auto Chain = Concat({ Certificate, Certificate });
+        const auto Split = Certificate.size() + 10;
+        HwTpm Device;
+        AddTpmNvCertificates(Device,
+        {
+            { 0x01C00100, Bytes(Chain.begin(), Chain.begin() + static_cast<std::ptrdiff_t>(Split)) },
+            { 0x01C00102, Bytes(Chain.begin() + static_cast<std::ptrdiff_t>(Split), Chain.end()) },
+        });
+
+        const auto Operations = [](const HwTpm& InDevice)
+        {
+            std::vector<NullableString> Result;
+            for (const auto& Error : InDevice.Errors) Result.push_back(Error.Operation);
+            return Result;
+        };
+
+        CHECK_EQ(Device.Certificates.size(), 1u);
+        CHECK_EQ(Operations(Device), (std::vector<NullableString>{ L"NV/0x01C00100/Certificate", L"NV/0x01C00102/Certificate" }));
+        for (const auto& Error : Device.Errors) CHECK(Error.Source == L"Win32" && Error.Code == ERROR_INVALID_DATA);
+
+        Device = {};
+        AddTpmNvCertificates(Device,
+        {
+            { 0x01C00002, Concat({ Certificate, Bytes{ 1, 2, 3 } }) },
+            { 0x01C00100, Bytes(Chain.begin(), Chain.begin() + static_cast<std::ptrdiff_t>(Split)) },
+        });
+
+        CHECK_EQ(Device.Certificates.size(), 2u);
+        CHECK_EQ(Operations(Device), (std::vector<NullableString>{ L"NV/0x01C00002/Certificate", L"NV/0x01C00100/Certificate" }));
     }
 }
 

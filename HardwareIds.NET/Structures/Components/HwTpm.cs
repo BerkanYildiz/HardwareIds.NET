@@ -174,7 +174,7 @@ namespace HardwareIds.NET.Structures.Components
         public List<HwTpmKey> Keys { get; set; } = [];
 
         /// <summary>
-        /// Gets or sets the available endorsement certificates, with their sources.
+        /// Gets or sets the available endorsement certificates and the issuing CA certificates the TPM stores, with their sources.
         /// </summary>
         [JsonPropertyName("certificates")]
         public List<HwTpmCertificate> Certificates { get; set; } = [];

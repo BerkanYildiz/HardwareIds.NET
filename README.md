@@ -58,7 +58,7 @@ user can be recognised even on an entirely new computer sitting in the same plac
 | `wifis` (optional) | WlanAPI scan | SSID, BSSID, signal, channel, band |
 | `routers` (optional) | Neighbour cache, ARP sweep | Gateways with their MAC, DNS and DHCP servers, every device on the LAN |
 | `network_signatures` | Registry (elevated only) | Networks the machine connected to, with their gateway MAC |
-| `tpms` | TBS, TPM2_GetCapability, Platform Crypto Provider, certificate stores | TPM version, manufacturer, firmware, specification, flags, lockout state, raw properties, algorithms, PCR banks, public EK/SRK and persisted keys, endorsement and associated certificates |
+| `tpms` | TBS, TPM2_GetCapability, TPM2_NV_Read, Platform Crypto Provider, certificate stores | TPM version, manufacturer, firmware, specification, flags, lockout state, raw properties, algorithms, PCR banks, public EK/SRK and persisted keys, endorsement certificates and their chain, associated certificates |
 
 ## Installation
 
@@ -151,8 +151,14 @@ if (Tpm != null)
 - `PublicKeyBlob` is Base64-encoded BCRYPT public-key data (RSA, ECC or full ECC); `PublicKeySha256` hashes those exact bytes, not
   SubjectPublicKeyInfo or the certificate. `Length` is in bits, or null if the curve size is unknown. Malformed public
   blobs are rejected. Private keys and authorization secrets are not read.
-- `Certificates` contains available PCP endorsement certificate stores, including the NV-backed stores. `Source`
-  identifies each store, so the same certificate can occur under several sources. Each entry includes complete DER
+- `Certificates` contains available PCP endorsement certificate stores, including the NV-backed stores, and the
+  certificates in the TPM's own EK certificate indices of the [TCG EK Credential Profile](https://trustedcomputinggroup.org/wp-content/uploads/TCG-EK-Credential-Profile-for-TPM-Family-2.0-Level-0-Version-2.6-Revision-23_16July24.pdf):
+  the RSA, ECC and high-range EK certificates and the EK certificate chain from `0x01C00100` on, where firmware TPMs
+  such as Intel PTT keep the CA certificates that issued the EK certificate. An index is read only when its own empty
+  authorization opens it and dictionary-attack protection ignores it, so a refusal cannot count toward lockout.
+  `Source` identifies each store (`PCP_EKNVCERT`, ...) or index (`NV/0x01C00002`, ...), so the same certificate can
+  occur under several sources. Entries are sorted by source and SHA-256, not in chain order: match each `Issuer` with a
+  `Subject` to rebuild the chain. Each entry includes complete DER
   in Base64, SHA-256, subject, issuer, serial number, UTC validity and algorithm OIDs. `Keys[i].Certificates` also
   includes certificates returned by the key property or matched by provider/container in the Personal (`My`) stores.
 - TPM 2.0 exposes fixed and variable properties, specification and firmware words, supported algorithm IDs, and PCR

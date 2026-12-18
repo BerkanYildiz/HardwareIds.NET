@@ -391,7 +391,7 @@ namespace HardwareIds
         std::vector<HwTpmAlgorithm> Algorithms;                // The supported TPM 2.0 algorithms.
         std::vector<HwTpmPcrBank> PcrBanks;                    // The allocated TPM 2.0 PCR banks.
         std::vector<HwTpmKey> Keys;                            // The accessible public TPM keys.
-        std::vector<HwTpmCertificate> Certificates;            // The available endorsement certificates, with their sources.
+        std::vector<HwTpmCertificate> Certificates;            // The available endorsement certificates and the issuing CA certificates the TPM stores, with their sources.
         std::vector<HwTpmError> Errors;                        // The failed queries; unsupported or restricted data stays unset.
     };
 

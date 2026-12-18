@@ -1322,7 +1322,7 @@
       "properties": {
         "source": {
           "type": ["string", "null"],
-          "description": "Where the certificate was read from."
+          "description": "Where the certificate was read from: a PCP store (PCP_EKNVCERT, ...), an NV index (NV/0x01C00100, ...), KeyProperty or a Personal store (CurrentUser/My, LocalMachine/My)."
         },
         "subject": {
           "type": ["string", "null"],
@@ -1665,7 +1665,7 @@
         },
         "certificates": {
           "type": "array",
-          "description": "Endorsement certificates.",
+          "description": "Endorsement certificates and the certificates of their issuing CAs stored in the TPM.",
           "items": {
             "$ref": "#/definitions/tpmCertificate"
           }

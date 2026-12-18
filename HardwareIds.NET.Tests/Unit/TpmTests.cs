@@ -383,5 +383,231 @@ namespace HardwareIds.NET.Tests.Unit
             Assert.Null(Method.Invoke(null, [IntPtr.Zero, "Length", Device, "Cancelled", new CancellationToken(true)]));
             Assert.Empty(Device.Errors);
         }
+
+        /// <summary>
+        /// Creates a synthetic self-signed ECDSA certificate in DER.
+        /// </summary>
+        private static byte[] SyntheticCertificate(string InName)
+        {
+            using var Key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var Request = new CertificateRequest("CN=" + InName, Key, HashAlgorithmName.SHA256);
+            using var Certificate = Request.CreateSelfSigned(new DateTimeOffset(2025, 1, 1, 0, 0, 0, TimeSpan.Zero), new DateTimeOffset(2030, 1, 1, 0, 0, 0, TimeSpan.Zero));
+            return Certificate.Export(X509ContentType.Cert);
+        }
+
+        /// <summary>
+        /// Encodes handles as the entries of a TPM_CAP_HANDLES reply.
+        /// </summary>
+        private static byte[] HandleEntries(params uint[] InHandles)
+        {
+            var Bytes = new byte[InHandles.Length * 4];
+
+            for (var I = 0; I < InHandles.Length; I++)
+                Write(Bytes, I * 4, InHandles[I]);
+
+            return Bytes;
+        }
+
+        /// <summary>
+        /// Builds a synthetic TPM2_NV_ReadPublic reply with a SHA-256 name.
+        /// </summary>
+        private static byte[] NvPublicResponse(uint InIndex, uint InAttributes, int InSize, int InPolicySize = 0)
+        {
+            var Bytes = new byte[12 + 14 + InPolicySize + 2 + 34];
+            Bytes[0] = 0x80;
+            Bytes[1] = 0x01;
+            Write(Bytes, 2, (uint) Bytes.Length);
+            Bytes[11] = (byte) (14 + InPolicySize);
+            Write(Bytes, 12, InIndex);
+            Bytes[17] = 0x0B;
+            Write(Bytes, 18, InAttributes);
+            Bytes[23] = (byte) InPolicySize;
+            Bytes[24 + InPolicySize] = (byte) (InSize >> 8);
+            Bytes[25 + InPolicySize] = (byte) InSize;
+            Bytes[27 + InPolicySize] = 34;
+            return Bytes;
+        }
+
+        /// <summary>
+        /// Builds a synthetic password-session TPM2_NV_Read reply.
+        /// </summary>
+        private static byte[] NvReadResponse(byte[] InData)
+        {
+            var Bytes = new byte[16 + InData.Length + 5];
+            Bytes[0] = 0x80;
+            Bytes[1] = 0x02;
+            Write(Bytes, 2, (uint) Bytes.Length);
+            Write(Bytes, 10, (uint) (2 + InData.Length));
+            Bytes[14] = (byte) (InData.Length >> 8);
+            Bytes[15] = (byte) InData.Length;
+            InData.CopyTo(Bytes, 16);
+            Bytes[18 + InData.Length] = 1;
+            return Bytes;
+        }
+
+        [Fact]
+        public void NvCommands_UseTheTpmWireFormat()
+        {
+            Assert.Equal(new byte[] { 0x80, 0x01, 0, 0, 0, 14, 0, 0, 0x01, 0x69, 0x01, 0xC0, 0x01, 0x00 }, Tpm.BuildNvReadPublicCommand(0x01C00100));
+            Assert.Equal(new byte[]
+            {
+                0x80, 0x02, 0, 0, 0, 35, 0, 0, 0x01, 0x4E,
+                0x01, 0xC0, 0x00, 0x02, 0x01, 0xC0, 0x00, 0x02,
+                0, 0, 0, 9, 0x40, 0, 0, 0x09, 0, 0, 0, 0, 0,
+                0x03, 0x81, 0x08, 0x00,
+            }, Tpm.BuildNvReadCommand(0x01C00002, 0x381, 0x800));
+        }
+
+        [Fact]
+        public void Handles_AdvancePagesAndRejectForeignOrUnorderedHandles()
+        {
+            var Handles = new System.Collections.Generic.List<uint>();
+            Assert.True(Tpm.ParseHandles(Response(1, 2, HandleEntries(0x01C00002, 0x01C0000A), true), 0x01C00000, Handles, out var More, out var Next));
+            Assert.Equal([0x01C00002u, 0x01C0000Au], Handles);
+            Assert.True(More);
+            Assert.Equal(0x01C0000Bu, Next);
+            Assert.True(Tpm.ParseHandles(Response(1, 0, []), 0x01C00100, Handles, out More, out Next));
+            Assert.False(More);
+            Assert.Equal(0x01C00100u, Next);
+
+            Assert.False(Tpm.ParseHandles(Response(1, 2, HandleEntries(0x01C0000A, 0x01C00002)), 0x01C00000, Handles, out _, out _));
+            Assert.False(Tpm.ParseHandles(Response(1, 1, HandleEntries(0x01BFFFFF)), 0x01C00000, Handles, out _, out _));
+            Assert.False(Tpm.ParseHandles(Response(1, 1, HandleEntries(0x81000001)), 0x01C00000, Handles, out _, out _));
+            Assert.False(Tpm.ParseHandles(Response(1, 2, HandleEntries(0x01C00002)), 0x01C00000, Handles, out _, out _));
+            Assert.False(Tpm.ParseHandles(Response(1, 0, [], true), 0x01C00000, Handles, out _, out _));
+            Assert.False(Tpm.ParseHandles(Response(6, 1, HandleEntries(0x01C00002)), 0x01C00000, Handles, out _, out _));
+            Assert.Equal(2, Handles.Count);
+        }
+
+        [Fact]
+        public void NvPublic_ReturnsTheAttributesAndSizeOfTheRequestedIndexOnly()
+        {
+            var Valid = NvPublicResponse(0x01C00100, 0x62070408, 1979);
+            Assert.True(Tpm.ParseNvPublic(Valid, 0x01C00100, out var Attributes, out var Size));
+            Assert.Equal(0x62070408u, Attributes);
+            Assert.Equal(1979u, Size);
+            Assert.True(Tpm.ParseNvPublic(NvPublicResponse(0x01C00002, 0x62070408, 897, 32), 0x01C00002, out _, out Size));
+            Assert.Equal(897u, Size);
+            Assert.False(Tpm.ParseNvPublic(Valid, 0x01C00101, out _, out _));
+
+            for (var Length = 0; Length < Valid.Length; Length++)
+            {
+                var Truncated = Valid.Take(Length).ToArray();
+
+                if (Truncated.Length >= 6)
+                    Write(Truncated, 2, (uint) Truncated.Length);
+
+                Assert.False(Tpm.ParseNvPublic(Truncated, 0x01C00100, out _, out _));
+            }
+
+            var Mismatched = (byte[]) Valid.Clone();
+            Mismatched[11]++;
+            Assert.False(Tpm.ParseNvPublic(Mismatched, 0x01C00100, out _, out _));
+            var Trailing = Valid.Concat(new byte[1]).ToArray();
+            Write(Trailing, 2, (uint) Trailing.Length);
+            Assert.False(Tpm.ParseNvPublic(Trailing, 0x01C00100, out _, out _));
+        }
+
+        [Fact]
+        public void NvIndex_IsReadOnlyWhenAFailedAuthorizationCannotCountTowardLockout()
+        {
+            const uint Certificate = 0x62070408;
+            Assert.True(Tpm.CanReadNvIndex(Certificate));
+            Assert.False(Tpm.CanReadNvIndex(Certificate & ~0x02000000u));
+            Assert.False(Tpm.CanReadNvIndex(Certificate & ~0x00040000u));
+            Assert.False(Tpm.CanReadNvIndex(Certificate & ~0x20000000u));
+            Assert.False(Tpm.CanReadNvIndex(Certificate | 0x10000000u));
+            Assert.False(Tpm.CanReadNvIndex(Certificate | 0x00000010u));
+        }
+
+        [Fact]
+        public void NvRead_ReturnsExactlyTheRequestedBytes()
+        {
+            var Data = Enumerable.Range(0, 300).Select(T => (byte) T).ToArray();
+            Assert.Equal(Data, Tpm.ParseNvRead(NvReadResponse(Data), 300));
+            Assert.Null(Tpm.ParseNvRead(NvReadResponse(Data), 512));
+            var Untagged = NvReadResponse(Data);
+            Untagged[1] = 0x01;
+            Assert.Null(Tpm.ParseNvRead(Untagged, 300));
+            var Overflowing = NvReadResponse(Data);
+            Write(Overflowing, 10, 0x10000);
+            Assert.Null(Tpm.ParseNvRead(Overflowing, 300));
+            var Truncated = NvReadResponse(Data).Take(100).ToArray();
+            Write(Truncated, 2, 100);
+            Assert.Null(Tpm.ParseNvRead(Truncated, 300));
+        }
+
+        [Fact]
+        public void DerSequences_SplitConcatenatedCertificatesAndStopAtPaddingOrPartialData()
+        {
+            var First = SyntheticCertificate("First");
+            var Second = SyntheticCertificate("Second");
+            var Data = First.Concat(Second).Concat(Enumerable.Repeat((byte) 0xFF, 37)).ToArray();
+            var Items = new System.Collections.Generic.List<byte[]>();
+            Assert.Equal(First.Length + Second.Length, Tpm.SplitDerSequences(Data, 0, Items));
+            Assert.Equal([First, Second], Items);
+            Assert.True(Tpm.IsNvPadding(Data, First.Length + Second.Length));
+            Assert.False(Tpm.IsNvPadding(Data, First.Length));
+
+            Items.Clear();
+            Assert.Equal(First.Length, Tpm.SplitDerSequences(Data.Take(First.Length + 10).ToArray(), 0, Items));
+            Assert.Single(Items);
+            Assert.Equal(0, Tpm.SplitDerSequences([0x30, 0x84, 0xFF, 0xFF, 0xFF, 0xFF], 0, Items));
+            Assert.Equal(0, Tpm.SplitDerSequences([0x30, 0x80, 0, 0], 0, Items));
+            Assert.Equal(0, Tpm.SplitDerSequences([0x02, 0x01, 0], 0, Items));
+            Assert.Single(Items);
+        }
+
+        [Fact]
+        public void NvCertificates_FollowAChainCertificateIntoTheNextIndex()
+        {
+            var Ek = SyntheticCertificate("EK");
+            var Rom = SyntheticCertificate("ROM CA");
+            var Kernel = SyntheticCertificate("Kernel CA");
+            var Ptt = SyntheticCertificate("PTT CA");
+            var Chain = Rom.Concat(Kernel).Concat(Ptt).ToArray();
+            var Split = Rom.Length + 50;
+            var Device = new HwTpm();
+            Tpm.AddNvCertificates(Device,
+            [
+                new(0x01C00002, Ek.Concat(new byte[16]).ToArray()),
+                new(0x01C0000A, null),
+                new(0x01C00100, Chain.Take(Split).ToArray()),
+                new(0x01C00101, Chain.Skip(Split).Concat(Enumerable.Repeat((byte) 0xFF, 8)).ToArray()),
+            ]);
+
+            Assert.Empty(Device.Errors);
+            Assert.Equal(["CN=EK", "CN=ROM CA", "CN=Kernel CA", "CN=PTT CA"], Device.Certificates.Select(T => T.Subject));
+            Assert.Equal(["NV/0x01C00002", "NV/0x01C00100", "NV/0x01C00100", "NV/0x01C00101"], Device.Certificates.Select(T => T.Source));
+            Assert.Equal(Tpm.Sha256(Kernel), Device.Certificates[2].Sha256);
+        }
+
+        [Fact]
+        public void NvCertificates_ReportABrokenChainAndForeignData()
+        {
+            var Rom = SyntheticCertificate("ROM CA");
+            var Kernel = SyntheticCertificate("Kernel CA");
+            var Chain = Rom.Concat(Kernel).ToArray();
+            var Device = new HwTpm();
+            Tpm.AddNvCertificates(Device,
+            [
+                new(0x01C00100, Chain.Take(Rom.Length + 10).ToArray()),
+                new(0x01C00102, Chain.Skip(Rom.Length + 10).ToArray()),
+            ]);
+
+            Assert.Equal(["CN=ROM CA"], Device.Certificates.Select(T => T.Subject));
+            Assert.Equal(["NV/0x01C00100/Certificate", "NV/0x01C00102/Certificate"], Device.Errors.Select(T => T.Operation));
+            Assert.All(Device.Errors, T => Assert.Equal(("Win32", 13u), (T.Source, T.Code)));
+
+            Device = new HwTpm();
+            Tpm.AddNvCertificates(Device,
+            [
+                new(0x01C00002, Rom.Concat(new byte[] { 1, 2, 3 }).ToArray()),
+                new(0x01C00100, Chain.Take(Rom.Length + 10).ToArray()),
+            ]);
+
+            Assert.Equal(["CN=ROM CA", "CN=ROM CA"], Device.Certificates.Select(T => T.Subject));
+            Assert.Equal(["NV/0x01C00002/Certificate", "NV/0x01C00100/Certificate"], Device.Errors.Select(T => T.Operation));
+        }
     }
 }

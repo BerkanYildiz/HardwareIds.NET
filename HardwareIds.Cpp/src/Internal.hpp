@@ -428,6 +428,51 @@ namespace HardwareIds::Detail
     bool ParseTpmCapability(ByteSpan InResponse, std::uint32_t InCapability, std::uint32_t InStart, HwTpm& InTpm, bool& OutMore, std::uint32_t& OutNext);
 
     /// <summary>
+    /// Validates a complete TPM_CAP_HANDLES page before publishing any handle.
+    /// </summary>
+    bool ParseTpmHandles(ByteSpan InResponse, std::uint32_t InStart, std::vector<std::uint32_t>& OutHandles, bool& OutMore, std::uint32_t& OutNext);
+
+    /// <summary>
+    /// Builds an unauthenticated TPM2_NV_ReadPublic request.
+    /// </summary>
+    Bytes BuildTpmNvReadPublicCommand(std::uint32_t InIndex);
+
+    /// <summary>
+    /// Builds a TPM2_NV_Read request authorized by the index itself with an empty password.
+    /// </summary>
+    Bytes BuildTpmNvReadCommand(std::uint32_t InIndex, std::uint32_t InSize, std::uint32_t InOffset);
+
+    /// <summary>
+    /// Validates a TPM2_NV_ReadPublic reply for the requested index and returns its attributes and data size.
+    /// </summary>
+    bool ParseTpmNvPublic(ByteSpan InResponse, std::uint32_t InIndex, std::uint32_t& OutAttributes, std::uint32_t& OutSize);
+
+    /// <summary>
+    /// Allows an empty-password read only of a written, ordinary index that its own authorization opens and that dictionary-attack protection ignores.
+    /// </summary>
+    bool CanReadTpmNvIndex(std::uint32_t InAttributes);
+
+    /// <summary>
+    /// Extracts the data of a password-session TPM2_NV_Read reply that returned exactly the requested size.
+    /// </summary>
+    std::optional<Bytes> ParseTpmNvRead(ByteSpan InResponse, std::uint32_t InSize);
+
+    /// <summary>
+    /// Splits complete DER sequences off the start of a buffer and returns where the first incomplete or foreign element begins.
+    /// </summary>
+    std::size_t SplitTpmDerSequences(ByteSpan InData, std::size_t InOffset, std::vector<Bytes>& OutItems);
+
+    /// <summary>
+    /// Checks that the rest of an NV buffer holds only erased or zeroed bytes.
+    /// </summary>
+    bool IsTpmNvPadding(ByteSpan InData, std::size_t InOffset);
+
+    /// <summary>
+    /// Decodes the certificates of EK certificate indices in ascending order, an empty content being one that could not be read; a chain certificate may continue in the next index.
+    /// </summary>
+    void AddTpmNvCertificates(HwTpm& InTpm, const std::vector<std::pair<std::uint32_t, std::optional<Bytes>>>& InContents);
+
+    /// <summary>
     /// Projects raw TPM properties into their named fields.
     /// </summary>
     void ApplyTpmProperties(HwTpm& InTpm);

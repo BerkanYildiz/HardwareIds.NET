@@ -50,7 +50,7 @@ namespace HardwareIds.NET
                 }
 
                 if (Device.Version == "2.0" && !InCancellationToken.IsCancellationRequested)
-                    Tpm.ReadCapabilities(Device, InCancellationToken);
+                    Tpm.ReadCapabilities(Device, InPublicMaterial, InCancellationToken);
 
                 if (InPublicMaterial && !InCancellationToken.IsCancellationRequested)
                     Tpm.ReadPublicMaterial(Device, InCancellationToken);

@@ -4,6 +4,18 @@ Notable changes to HardwareIds.NET and HardwareIds.Cpp. The format follows [Keep
 and the versions [Semantic Versioning](https://semver.org): a new serialized property is a minor version, a renamed or
 removed one a major version. The `Publish` workflow packs the section of the released version as the release notes.
 
+## [2.7.0] - Unreleased
+
+### Added
+
+- The TPM's `certificates` include the certificates in its EK certificate indices of the TCG EK Credential Profile (.NET
+  and C++), read with `TPM2_NV_Read` through TBS: the RSA, ECC and high-range EK certificates (`0x01C00002`, `0x01C0000A`,
+  `0x01C00012` to `0x01C0001E`) and the EK certificate chain from `0x01C00100` on. Firmware TPMs such as Intel PTT keep
+  there the CA certificates that issued the EK certificate (for Intel, the CSME ROM, kernel and PTT CAs of the On-Die CA),
+  which the PCP stores read so far do not return. Their `source` is the index, such as `NV/0x01C00100`. An index is read
+  only when its own empty authorization opens it and dictionary-attack protection ignores it. `ScanTpmKeys = false` leaves
+  them out too.
+
 ## [2.6.0] - 2026-12-16
 
 ### Added

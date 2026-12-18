@@ -17,9 +17,22 @@ namespace HardwareIds::Detail
     namespace
     {
         constexpr std::uint32_t CapAlgorithms = 0;
+        constexpr std::uint32_t CapHandles = 1;
         constexpr std::uint32_t CapPcrs = 5;
         constexpr std::uint32_t CapProperties = 6;
+        constexpr std::uint32_t NvAttributeType = 0x000000F0;
+        constexpr std::uint32_t NvAttributeAuthRead = 0x00040000;
+        constexpr std::uint32_t NvAttributeNoDa = 0x02000000;
+        constexpr std::uint32_t NvAttributeReadLocked = 0x10000000;
+        constexpr std::uint32_t NvAttributeWritten = 0x20000000;
+        constexpr std::uint32_t EkCertificateChainFirst = 0x01C00100;
+        constexpr std::uint32_t EkCertificateChainLast = 0x01C001FF;
         constexpr DWORD MaxPropertySize = 1024 * 1024;
+
+        /// <summary>
+        /// EK certificate indices of the TCG EK Credential Profile: RSA 2048 and ECC P-256, then the high-range certificates.
+        /// </summary>
+        constexpr std::uint32_t EkCertificateIndices[] = { 0x01C00002, 0x01C0000A, 0x01C00012, 0x01C00014, 0x01C00016, 0x01C00018, 0x01C0001A, 0x01C0001C, 0x01C0001E };
         std::timed_mutex QueryLock;
 
         /// <summary>
@@ -131,6 +144,66 @@ namespace HardwareIds::Detail
         }
 
         /// <summary>
+        /// Submits one command, separating TBS, transport and TPM failures; a success must carry the expected tag.
+        /// </summary>
+        std::uint32_t Submit(TBS_HCONTEXT InContext, const Bytes& InCommand, std::uint32_t InTag, Bytes& OutResponse, const wchar_t*& OutSource, std::stop_token InStopToken)
+        {
+            Bytes Response(65536);
+            UINT32 Size = static_cast<UINT32>(Response.size());
+            const wchar_t* Source = L"TBS";
+            auto Status = RetryRead([&]
+            {
+                Size = static_cast<UINT32>(Response.size());
+                Source = L"TBS";
+                auto Result = Tbsip_Submit_Command(InContext, TBS_COMMAND_LOCALITY_ZERO, TBS_COMMAND_PRIORITY_NORMAL, InCommand.data(), static_cast<UINT32>(InCommand.size()), Response.data(), &Size);
+                if (Result != 0) return static_cast<std::uint32_t>(Result);
+                Source = L"Win32";
+
+                if (Size < 10 || Size > Response.size() || ReadBigEndian(Response, 2) != Size)
+                    return static_cast<std::uint32_t>(ERROR_INVALID_DATA);
+
+                const auto Code = ReadBigEndian(Response, 6);
+
+                if (Code == 0 ? ReadBigEndian(Response, 0, 2) != InTag : ReadBigEndian(Response, 0, 2) != 0x8001 || Size != 10)
+                    return static_cast<std::uint32_t>(ERROR_INVALID_DATA);
+
+                Source = L"TPM";
+                return Code;
+            }, InStopToken);
+
+            Response.resize(Status == 0 ? Size : 0);
+            OutResponse = std::move(Response);
+            OutSource = Source;
+            return Status;
+        }
+
+        /// <summary>
+        /// Builds an unauthenticated TPM2_GetCapability request.
+        /// </summary>
+        Bytes BuildCapabilityCommand(std::uint32_t InCapability, std::uint32_t InProperty, std::uint32_t InCount)
+        {
+            Bytes Command(22);
+            Command[0] = 0x80;
+            Command[1] = 0x01;
+            WriteBigEndian(Command, 2, static_cast<std::uint32_t>(Command.size()));
+            WriteBigEndian(Command, 6, 0x17A);   // TPM_CC_GetCapability.
+            WriteBigEndian(Command, 10, InCapability);
+            WriteBigEndian(Command, 14, InProperty);
+            WriteBigEndian(Command, 18, InCount);
+            return Command;
+        }
+
+        /// <summary>
+        /// Formats an NV index as it appears in sources and operations.
+        /// </summary>
+        std::wstring NvName(std::uint32_t InIndex)
+        {
+            wchar_t Buffer[16]{};
+            swprintf_s(Buffer, L"0x%08X", InIndex);
+            return Buffer;
+        }
+
+        /// <summary>
         /// Follows capability pagination with strict response and progress bounds.
         /// </summary>
         void ReadCapability(TBS_HCONTEXT InContext, std::uint32_t InCapability, std::uint32_t InStart, std::uint32_t InEnd, HwTpm& InTpm, std::stop_token InStopToken)
@@ -139,32 +212,9 @@ namespace HardwareIds::Detail
 
             for (int Page = 0; Page < 16 && !InStopToken.stop_requested(); Page++)
             {
-                Bytes Command(22);
-                Command[0] = 0x80;
-                Command[1] = 0x01;
-                WriteBigEndian(Command, 2, static_cast<std::uint32_t>(Command.size()));
-                WriteBigEndian(Command, 6, 0x17A);   // TPM_CC_GetCapability.
-                WriteBigEndian(Command, 10, InCapability);
-                WriteBigEndian(Command, 14, InStart);
-                WriteBigEndian(Command, 18, std::min(64u, InEnd - InStart));
-                Bytes Response(65536);
-                UINT32 Size = static_cast<UINT32>(Response.size());
-                const wchar_t* Source = L"TBS";
-                auto Status = RetryRead([&]
-                {
-                    Size = static_cast<UINT32>(Response.size());
-                    Source = L"TBS";
-                    auto Result = Tbsip_Submit_Command(InContext, TBS_COMMAND_LOCALITY_ZERO, TBS_COMMAND_PRIORITY_NORMAL, Command.data(), static_cast<UINT32>(Command.size()), Response.data(), &Size);
-                    if (Result != 0) return static_cast<std::uint32_t>(Result);
-                    Source = L"Win32";
-
-                    if (Size < 10 || Size > Response.size() || ReadBigEndian(Response, 0, 2) != 0x8001 ||
-                        ReadBigEndian(Response, 2) != Size || (ReadBigEndian(Response, 6) != 0 && Size != 10))
-                        return static_cast<std::uint32_t>(ERROR_INVALID_DATA);
-
-                    Source = L"TPM";
-                    return ReadBigEndian(Response, 6);
-                }, InStopToken);
+                Bytes Response;
+                const wchar_t* Source = nullptr;
+                auto Status = Submit(InContext, BuildCapabilityCommand(InCapability, InStart, std::min(64u, InEnd - InStart)), 0x8001, Response, Source, InStopToken);
 
                 if (Status != 0)
                 {
@@ -174,7 +224,6 @@ namespace HardwareIds::Detail
 
                 if (InStopToken.stop_requested()) return;
 
-                Response.resize(Size);
                 bool More = false;
                 std::uint32_t Next = InStart;
 
@@ -195,9 +244,146 @@ namespace HardwareIds::Detail
         }
 
         /// <summary>
-        /// Reads fixed properties, variable state, algorithms and allocated PCR banks.
+        /// Lists the defined NV indices from InStart up to, but excluding, InEnd.
         /// </summary>
-        void ReadCapabilities(HwTpm& InTpm, std::stop_token InStopToken)
+        std::optional<std::vector<std::uint32_t>> ReadNvHandles(TBS_HCONTEXT InContext, std::uint32_t InStart, std::uint32_t InEnd, HwTpm& InTpm, std::stop_token InStopToken)
+        {
+            const auto Operation = L"TPM2_GetCapability/" + std::to_wstring(CapHandles) + L"/" + std::to_wstring(InStart);
+            std::vector<std::uint32_t> Handles;
+
+            for (int Page = 0; Page < 16 && !InStopToken.stop_requested(); Page++)
+            {
+                Bytes Response;
+                const wchar_t* Source = nullptr;
+                auto Status = Submit(InContext, BuildCapabilityCommand(CapHandles, InStart, std::min(64u, InEnd - InStart)), 0x8001, Response, Source, InStopToken);
+
+                if (Status != 0)
+                {
+                    if (!InStopToken.stop_requested()) AddError(InTpm, Operation, Source, Status);
+                    return std::nullopt;
+                }
+
+                bool More = false;
+                std::uint32_t Next = InStart;
+
+                if (!ParseTpmHandles(Response, InStart, Handles, More, Next))
+                {
+                    AddError(InTpm, Operation, L"Win32", ERROR_INVALID_DATA);
+                    return std::nullopt;
+                }
+
+                if (!More || Next >= InEnd)
+                {
+                    std::erase_if(Handles, [&](std::uint32_t Handle) { return Handle >= InEnd; });
+                    return Handles;
+                }
+
+                InStart = Next;
+            }
+
+            if (!InStopToken.stop_requested())
+                AddError(InTpm, Operation, L"Win32", ERROR_MORE_DATA);
+
+            return std::nullopt;
+        }
+
+        /// <summary>
+        /// Reads a whole NV index in chunks no larger than the TPM accepts, or nothing when it may not be read without a secret.
+        /// </summary>
+        std::optional<Bytes> ReadNvIndex(TBS_HCONTEXT InContext, std::uint32_t InIndex, std::uint32_t InChunk, HwTpm& InTpm, std::stop_token InStopToken)
+        {
+            const auto Name = L"/" + NvName(InIndex);
+            Bytes Response;
+            const wchar_t* Source = nullptr;
+            auto Status = Submit(InContext, BuildTpmNvReadPublicCommand(InIndex), 0x8001, Response, Source, InStopToken);
+
+            if (Status != 0)
+            {
+                if (!InStopToken.stop_requested()) AddError(InTpm, L"TPM2_NV_ReadPublic" + Name, Source, Status);
+                return std::nullopt;
+            }
+
+            std::uint32_t Attributes = 0, Size = 0;
+
+            if (!ParseTpmNvPublic(Response, InIndex, Attributes, Size))
+            {
+                AddError(InTpm, L"TPM2_NV_ReadPublic" + Name, L"Win32", ERROR_INVALID_DATA);
+                return std::nullopt;
+            }
+
+            if (!CanReadTpmNvIndex(Attributes) || Size == 0)
+                return std::nullopt;
+
+            Bytes Data;
+
+            for (std::uint32_t Offset = 0; Offset < Size;)
+            {
+                const auto Chunk = std::min(InChunk, Size - Offset);
+                Status = Submit(InContext, BuildTpmNvReadCommand(InIndex, Chunk, Offset), 0x8002, Response, Source, InStopToken);
+
+                if (Status != 0)
+                {
+                    if (!InStopToken.stop_requested()) AddError(InTpm, L"TPM2_NV_Read" + Name, Source, Status);
+                    return std::nullopt;
+                }
+
+                auto Part = ParseTpmNvRead(Response, Chunk);
+
+                if (!Part)
+                {
+                    AddError(InTpm, L"TPM2_NV_Read" + Name, L"Win32", ERROR_INVALID_DATA);
+                    return std::nullopt;
+                }
+
+                Data.insert(Data.end(), Part->begin(), Part->end());
+                Offset += Chunk;
+            }
+
+            return Data;
+        }
+
+        /// <summary>
+        /// Decodes one certificate read from NV, labelled with the index it starts in.
+        /// </summary>
+        void AddNvCertificate(HwTpm& InTpm, ByteSpan InDer, std::uint32_t InIndex)
+        {
+            const auto Source = L"NV/" + NvName(InIndex);
+            auto Certificate = ParseTpmCertificate(InDer, Source);
+            if (Certificate) InTpm.Certificates.push_back(std::move(*Certificate));
+            else AddError(InTpm, Source + L"/Certificate", L"Win32", ERROR_INVALID_DATA);
+        }
+
+        /// <summary>
+        /// Reads the EK certificates and the EK certificate chain from their TCG NV indices; a chain certificate may continue in the next index.
+        /// </summary>
+        void ReadNvCertificates(TBS_HCONTEXT InContext, HwTpm& InTpm, std::stop_token InStopToken)
+        {
+            auto Handles = ReadNvHandles(InContext, EkCertificateIndices[0], EkCertificateChainLast + 1, InTpm, InStopToken);
+            if (!Handles) return;
+            std::uint32_t Chunk = 512;
+
+            for (const auto& Item : InTpm.Properties)
+                if (Item.Property == 0x12C && Item.Value != 0)   // TPM_PT_NV_BUFFER_MAX.
+                    Chunk = std::min(Item.Value, 4096u);
+
+            std::vector<std::pair<std::uint32_t, std::optional<Bytes>>> Contents;
+
+            for (const auto Index : *Handles)
+            {
+                if (InStopToken.stop_requested()) return;
+
+                if ((Index >= EkCertificateChainFirst && Index <= EkCertificateChainLast) ||
+                    std::find(std::begin(EkCertificateIndices), std::end(EkCertificateIndices), Index) != std::end(EkCertificateIndices))
+                    Contents.emplace_back(Index, ReadNvIndex(InContext, Index, Chunk, InTpm, InStopToken));
+            }
+
+            if (!InStopToken.stop_requested()) AddTpmNvCertificates(InTpm, Contents);
+        }
+
+        /// <summary>
+        /// Reads fixed properties, variable state, algorithms and allocated PCR banks and, with the public material, the EK certificates stored in NV.
+        /// </summary>
+        void ReadCapabilities(HwTpm& InTpm, bool InPublicMaterial, std::stop_token InStopToken)
         {
             TBS_CONTEXT_PARAMS2 Parameters{};
             Parameters.version = TBS_CONTEXT_VERSION_TWO;
@@ -216,6 +402,7 @@ namespace HardwareIds::Detail
             ReadCapability(Context.Handle, CapAlgorithms, 0, 0x10000, InTpm, InStopToken);
             ReadCapability(Context.Handle, CapPcrs, 0, 0x10000, InTpm, InStopToken);
             ApplyTpmProperties(InTpm);
+            if (InPublicMaterial) ReadNvCertificates(Context.Handle, InTpm, InStopToken);
         }
 
         /// <summary>
@@ -791,6 +978,188 @@ namespace HardwareIds::Detail
         return true;
     }
 
+    bool ParseTpmHandles(ByteSpan InResponse, std::uint32_t InStart, std::vector<std::uint32_t>& OutHandles, bool& OutMore, std::uint32_t& OutNext)
+    {
+        OutMore = false;
+        OutNext = InStart;
+
+        if (InResponse.size() < 19 || ReadBigEndian(InResponse, 0, 2) != 0x8001 || ReadBigEndian(InResponse, 2) != InResponse.size() ||
+            ReadBigEndian(InResponse, 6) != 0 || InResponse[10] > 1 || ReadBigEndian(InResponse, 11) != CapHandles)
+            return false;
+
+        const auto Count = ReadBigEndian(InResponse, 15);
+        if (Count > 64 || (Count == 0 && InResponse[10] != 0) || InResponse.size() != 19 + Count * 4ull) return false;
+        std::vector<std::uint32_t> Handles;
+        std::uint32_t Previous = 0;
+
+        for (std::uint32_t I = 0; I < Count; I++)
+        {
+            const auto Handle = ReadBigEndian(InResponse, 19 + I * 4);
+            if (Handle < InStart || (I != 0 && Handle <= Previous) || (Handle >> 24) != (InStart >> 24)) return false;
+            Handles.push_back(Handle);
+            Previous = Handle;
+        }
+
+        OutHandles.insert(OutHandles.end(), Handles.begin(), Handles.end());
+        OutMore = InResponse[10] != 0;
+        OutNext = Count == 0 ? InStart : Previous + 1;
+        return true;
+    }
+
+    Bytes BuildTpmNvReadPublicCommand(std::uint32_t InIndex)
+    {
+        Bytes Command(14);
+        Command[0] = 0x80;
+        Command[1] = 0x01;
+        WriteBigEndian(Command, 2, static_cast<std::uint32_t>(Command.size()));
+        WriteBigEndian(Command, 6, 0x169);   // TPM_CC_NV_ReadPublic.
+        WriteBigEndian(Command, 10, InIndex);
+        return Command;
+    }
+
+    Bytes BuildTpmNvReadCommand(std::uint32_t InIndex, std::uint32_t InSize, std::uint32_t InOffset)
+    {
+        Bytes Command(35);
+        Command[0] = 0x80;
+        Command[1] = 0x02;
+        WriteBigEndian(Command, 2, static_cast<std::uint32_t>(Command.size()));
+        WriteBigEndian(Command, 6, 0x14E);   // TPM_CC_NV_Read.
+        WriteBigEndian(Command, 10, InIndex);
+        WriteBigEndian(Command, 14, InIndex);
+        WriteBigEndian(Command, 18, 9);
+        WriteBigEndian(Command, 22, 0x40000009);   // TPM_RS_PW.
+        Command[31] = static_cast<std::uint8_t>(InSize >> 8);
+        Command[32] = static_cast<std::uint8_t>(InSize);
+        Command[33] = static_cast<std::uint8_t>(InOffset >> 8);
+        Command[34] = static_cast<std::uint8_t>(InOffset);
+        return Command;
+    }
+
+    bool ParseTpmNvPublic(ByteSpan InResponse, std::uint32_t InIndex, std::uint32_t& OutAttributes, std::uint32_t& OutSize)
+    {
+        OutAttributes = 0;
+        OutSize = 0;
+
+        if (InResponse.size() < 28 || ReadBigEndian(InResponse, 0, 2) != 0x8001 || ReadBigEndian(InResponse, 2) != InResponse.size() ||
+            ReadBigEndian(InResponse, 6) != 0)
+            return false;
+
+        const std::size_t PublicSize = ReadBigEndian(InResponse, 10, 2);
+        const std::size_t PolicySize = ReadBigEndian(InResponse, 22, 2);
+        const auto NameOffset = 12 + PublicSize;
+
+        if (PublicSize != 14 + PolicySize || NameOffset + 2 > InResponse.size() ||
+            NameOffset + 2 + ReadBigEndian(InResponse, NameOffset, 2) != InResponse.size() || ReadBigEndian(InResponse, 12) != InIndex)
+            return false;
+
+        OutAttributes = ReadBigEndian(InResponse, 18);
+        OutSize = ReadBigEndian(InResponse, 24 + PolicySize, 2);
+        return true;
+    }
+
+    bool CanReadTpmNvIndex(std::uint32_t InAttributes)
+    {
+        return (InAttributes & NvAttributeType) == 0 && (InAttributes & NvAttributeAuthRead) != 0 && (InAttributes & NvAttributeNoDa) != 0 &&
+               (InAttributes & NvAttributeWritten) != 0 && (InAttributes & NvAttributeReadLocked) == 0;
+    }
+
+    std::optional<Bytes> ParseTpmNvRead(ByteSpan InResponse, std::uint32_t InSize)
+    {
+        if (InResponse.size() < 16 || ReadBigEndian(InResponse, 0, 2) != 0x8002 || ReadBigEndian(InResponse, 2) != InResponse.size() ||
+            ReadBigEndian(InResponse, 6) != 0)
+            return std::nullopt;
+
+        const std::uint64_t ParameterSize = ReadBigEndian(InResponse, 10);
+
+        if (ReadBigEndian(InResponse, 14, 2) != InSize || ParameterSize != 2ull + InSize || 14 + ParameterSize > InResponse.size())
+            return std::nullopt;
+
+        return Bytes(InResponse.begin() + 16, InResponse.begin() + 16 + InSize);
+    }
+
+    std::size_t SplitTpmDerSequences(ByteSpan InData, std::size_t InOffset, std::vector<Bytes>& OutItems)
+    {
+        while (InData.size() - InOffset >= 2 && InData[InOffset] == 0x30)
+        {
+            std::size_t Header = 2;
+            std::uint64_t Length = InData[InOffset + 1];
+
+            if (Length >= 0x80)
+            {
+                const auto Count = static_cast<std::size_t>(Length & 0x7F);
+                if (Count == 0 || Count > 4 || Count > InData.size() - InOffset - 2) break;
+                Length = ReadBigEndian(InData, InOffset + 2, Count);
+                Header += Count;
+            }
+
+            if (Length > InData.size() - InOffset - Header) break;
+            const auto Size = Header + static_cast<std::size_t>(Length);
+            OutItems.emplace_back(InData.begin() + static_cast<std::ptrdiff_t>(InOffset), InData.begin() + static_cast<std::ptrdiff_t>(InOffset + Size));
+            InOffset += Size;
+        }
+
+        return InOffset;
+    }
+
+    bool IsTpmNvPadding(ByteSpan InData, std::size_t InOffset)
+    {
+        for (auto I = InOffset; I < InData.size(); I++)
+            if (InData[I] != 0x00 && InData[I] != 0xFF) return false;
+        return true;
+    }
+
+    void AddTpmNvCertificates(HwTpm& InTpm, const std::vector<std::pair<std::uint32_t, std::optional<Bytes>>>& InContents)
+    {
+        Bytes Pending;
+        std::uint32_t PendingIndex = 0;
+        std::uint32_t Previous = 0;
+
+        for (const auto& [Index, Data] : InContents)
+        {
+            const bool IsChain = Index >= EkCertificateChainFirst && Index <= EkCertificateChainLast;
+
+            if (!Pending.empty() && (!IsChain || !Data || Index != Previous + 1))
+            {
+                AddError(InTpm, L"NV/" + NvName(PendingIndex) + L"/Certificate", L"Win32", ERROR_INVALID_DATA);
+                Pending.clear();
+            }
+
+            Previous = Index;
+            if (!Data) continue;
+            Bytes Buffer = Pending;
+            Buffer.insert(Buffer.end(), Data->begin(), Data->end());
+            std::vector<Bytes> Items;
+            const auto End = SplitTpmDerSequences(Buffer, 0, Items);
+            std::size_t Offset = 0;
+
+            for (const auto& Item : Items)
+            {
+                AddNvCertificate(InTpm, Item, Offset < Pending.size() ? PendingIndex : Index);
+                Offset += Item.size();
+            }
+
+            const auto Start = End < Pending.size() ? PendingIndex : Index;
+
+            if (IsTpmNvPadding(Buffer, End))
+            {
+                Pending.clear();
+            }
+            else if (IsChain && Buffer[End] == 0x30)
+            {
+                Pending.assign(Buffer.begin() + static_cast<std::ptrdiff_t>(End), Buffer.end());
+                PendingIndex = Start;
+            }
+            else
+            {
+                AddError(InTpm, L"NV/" + NvName(Start) + L"/Certificate", L"Win32", ERROR_INVALID_DATA);
+                Pending.clear();
+            }
+        }
+
+        if (!Pending.empty())
+            AddError(InTpm, L"NV/" + NvName(PendingIndex) + L"/Certificate", L"Win32", ERROR_INVALID_DATA);
+    }
+
     void ApplyTpmProperties(HwTpm& InTpm)
     {
         const auto Get = [&](std::uint32_t InProperty) -> std::optional<std::uint32_t>
@@ -870,7 +1239,7 @@ namespace HardwareIds::Detail
             AddError(Device, L"Tbsi_GetDeviceInfo", L"TBS", Status);
         }
 
-        if (Device.Version == L"2.0" && !InStopToken.stop_requested()) ReadCapabilities(Device, InStopToken);
+        if (Device.Version == L"2.0" && !InStopToken.stop_requested()) ReadCapabilities(Device, InPublicMaterial, InStopToken);
         if (InPublicMaterial && !InStopToken.stop_requested()) ReadPublicMaterial(Device, InStopToken);
     }
 }
