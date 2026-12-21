@@ -4,7 +4,7 @@ Notable changes to HardwareIds.NET and HardwareIds.Cpp. The format follows [Keep
 and the versions [Semantic Versioning](https://semver.org): a new serialized property is a minor version, a renamed or
 removed one a major version. The `Publish` workflow packs the section of the released version as the release notes.
 
-## [2.8.0] - Unreleased
+## [2.8.0] - 2026-12-21
 
 ### Added
 
