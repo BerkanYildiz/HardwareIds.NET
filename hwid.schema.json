@@ -387,7 +387,10 @@
         "is_physical",
         "is_enabled",
         "install_date",
-        "instance_id"
+        "instance_id",
+        "driver_version",
+        "driver_date",
+        "driver_file"
       ],
       "properties": {
         "id": {
@@ -433,6 +436,19 @@
         "instance_id": {
           "type": ["string", "null"],
           "description": "PnP device instance identifier."
+        },
+        "driver_version": {
+          "type": ["string", "null"],
+          "description": "Driver version."
+        },
+        "driver_date": {
+          "type": ["string", "null"],
+          "description": "Driver date, a calendar date without a time zone.",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?(Z|[+-]\\d{2}:\\d{2})?$"
+        },
+        "driver_file": {
+          "type": ["string", "null"],
+          "description": "File name of the driver."
         }
       }
     },
@@ -923,7 +939,7 @@
         },
         "driver_date": {
           "type": "string",
-          "description": "Driver date.",
+          "description": "Driver date, a calendar date without a time zone.",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,7})?(Z|[+-]\\d{2}:\\d{2})?$"
         },
         "driver_version": {

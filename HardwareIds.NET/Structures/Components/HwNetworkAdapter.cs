@@ -64,6 +64,24 @@
         /// </summary>
         [JsonPropertyName("instance_id")]
         public string? InstanceId { get; set; }
+
+        /// <summary>
+        /// Gets or sets the driver version.
+        /// </summary>
+        [JsonPropertyName("driver_version")]
+        public string? DriverVersion { get; set; }
+
+        /// <summary>
+        /// Gets or sets the driver date, a calendar date without a time zone.
+        /// </summary>
+        [JsonPropertyName("driver_date")]
+        public DateTime? DriverDate { get; set; }
+
+        /// <summary>
+        /// Gets or sets the file name of the driver.
+        /// </summary>
+        [JsonPropertyName("driver_file")]
+        public string? DriverFile { get; set; }
     }
 
     public class HwNetworkAddress

@@ -36,7 +36,7 @@
         public uint RefreshRate { get; set; }
 
         /// <summary>
-        /// Gets or sets the driver date.
+        /// Gets or sets the driver date, a calendar date without a time zone.
         /// </summary>
         [JsonPropertyName("driver_date")]
         public DateTime DriverDate { get; set; }

@@ -244,7 +244,7 @@ namespace HardwareIds::Detail
             Entry.Width = HasMode ? Mode->Width : 0;
             Entry.Height = HasMode ? Mode->Height : 0;
             Entry.RefreshRate = HasMode ? Mode->RefreshRate : 0;
-            Entry.DriverDate = GetDevNodeDateProperty(*DevNode, DEVPKEY_Device_DriverDate_).value_or(DateTime{});
+            Entry.DriverDate = GetDriverDate(GetDevNodeDateProperty(*DevNode, DEVPKEY_Device_DriverDate_)).value_or(DateTime{});
             Entry.DriverVersion = GetDevNodeProperty(*DevNode, DEVPKEY_Device_DriverVersion_);
             Entry.InstanceId = InstanceId;
             Entry.SerialNumber = Gpu ? Gpu->SerialNumber : NullableString{};

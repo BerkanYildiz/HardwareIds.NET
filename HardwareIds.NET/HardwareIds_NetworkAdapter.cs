@@ -45,17 +45,22 @@
                     if (!IsPhysicalAdapter(AdapterKey.GetValue("Characteristics") as int?, DevNode != null, Interface))
                         continue;
 
+                    var ServiceName = CfgMgr32.GetDevNodeProperty(DevNode!.Value, CfgMgr32.DEVPKEY_Device_Service);
+
                     Entries.Add(new HwNetworkAdapter
                     {
                         Id = Index,
                         InterfaceId = (int) Interface!.InterfaceIndex,
                         Name = AdapterKey.GetValue("DriverDesc") as string ?? Interface.Description,
                         InterfaceGuid = InterfaceGuidText,
-                        ServiceName = CfgMgr32.GetDevNodeProperty(DevNode!.Value, CfgMgr32.DEVPKEY_Device_Service),
+                        ServiceName = ServiceName,
                         IsPhysical = true,
                         IsEnabled = Interface.IsAdminUp,
                         InstallDate = GetNetworkAdapterInstallDate(AdapterKey, DevNode),
                         InstanceId = InstanceId,
+                        DriverVersion = CfgMgr32.GetDevNodeProperty(DevNode.Value, CfgMgr32.DEVPKEY_Device_DriverVersion),
+                        DriverDate = GetDriverDate(CfgMgr32.GetDevNodeDateProperty(DevNode.Value, CfgMgr32.DEVPKEY_Device_DriverDate)),
+                        DriverFile = GetDriverFile(ServiceName),
                         Address =
                         {
                             Current = Interface.PhysicalAddress != null ? FormatMacAddress(Interface.PhysicalAddress) : null,
@@ -92,6 +97,31 @@
                 && InIsPresent
                 && InInterface != null
                 && (InInterface.Flags & IF_FLAG_CONNECTOR_PRESENT) != 0;
+        }
+
+        /// <summary>
+        /// Gets the file name of the driver a service runs.
+        /// </summary>
+        /// <param name="InServiceName">The name of the driver service.</param>
+        private static string? GetDriverFile(string? InServiceName)
+        {
+            if (string.IsNullOrEmpty(InServiceName))
+                return null;
+
+            using var ServiceKey = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\" + InServiceName);
+
+            return GetImageFileName(ServiceKey?.GetValue("ImagePath") as string);
+        }
+
+        /// <summary>
+        /// Gets the file name of a driver image path, such as "\SystemRoot\System32\drivers\netsyn.sys".
+        /// </summary>
+        /// <param name="InImagePath">The "ImagePath" value of the driver service.</param>
+        internal static string? GetImageFileName(string? InImagePath)
+        {
+            var FileName = InImagePath?.Substring(InImagePath.LastIndexOf('\\') + 1);
+
+            return string.IsNullOrEmpty(FileName) ? null : FileName;
         }
 
         private static DateTime? GetNetworkAdapterInstallDate(RegistryKey InAdapterKey, uint? InDevNode)

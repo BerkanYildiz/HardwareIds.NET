@@ -2,6 +2,7 @@
 {
     using System;
     using System.Diagnostics;
+    using System.Globalization;
     using System.IO;
     using System.Linq;
     using System.Text.RegularExpressions;
@@ -51,7 +52,7 @@
                 var Controller = Controllers.First(T => T.Name == Row.GetString("Name"));
 
                 Assert.Equal(Row.GetString("DriverVersion"), Controller.DriverVersion);
-                Assert.Equal(Row.GetDate("DriverDate")?.Date, Controller.DriverDate.Date);
+                Assert.Equal(Row.GetString("DriverDate")?.Substring(0, 14), Controller.DriverDate.ToString("yyyyMMddHHmmss", CultureInfo.InvariantCulture));
 
                 //
                 // WMI runs in session 0 and can see displays this session cannot, so only compare active modes.

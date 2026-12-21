@@ -83,6 +83,28 @@
         }
 
         [Fact]
+        public void GetDriverDate_IsTheUtcDateWithoutATimeZone()
+        {
+            var Date = HardwareIds.GetDriverDate(new DateTime(2025, 6, 30, 0, 0, 0, DateTimeKind.Utc).ToLocalTime());
+
+            Assert.Equal(new DateTime(2025, 6, 30), Date);
+            Assert.Equal(DateTimeKind.Unspecified, Date!.Value.Kind);
+            Assert.Null(HardwareIds.GetDriverDate(null));
+        }
+
+        [Theory]
+        [InlineData(@"\SystemRoot\System32\DriverStore\FileRepository\netsyn.inf_amd64_0123456789abcdef\netsyn.sys", "netsyn.sys")]
+        [InlineData(@"System32\drivers\netsyn.sys", "netsyn.sys")]
+        [InlineData("netsyn.sys", "netsyn.sys")]
+        [InlineData(@"System32\drivers\", null)]
+        [InlineData("", null)]
+        [InlineData(null, null)]
+        public void GetImageFileName_ReturnsTheLastPartOfThePath(string? InImagePath, string? InExpected)
+        {
+            Assert.Equal(InExpected, HardwareIds.GetImageFileName(InImagePath));
+        }
+
+        [Fact]
         public void FormatProcessorId_PutsEdxBeforeEax()
         {
             Assert.Equal("BFEBFBFF000906EA", HardwareIds.FormatProcessorId([0xEA, 0x06, 0x09, 0x00, 0xFF, 0xFB, 0xEB, 0xBF]));

@@ -331,6 +331,24 @@ namespace HardwareIds::Detail
         return Value;
     }
 
+    NullableString GetImageFileName(const NullableString& InImagePath)
+    {
+        if (!InImagePath)
+            return std::nullopt;
+
+        auto FileName = InImagePath->substr(InImagePath->rfind(L'\\') + 1);   // npos + 1 is 0: a path without a directory.
+
+        return FileName.empty() ? std::nullopt : NullableString(FileName);
+    }
+
+    static NullableString GetDriverFile(const NullableString& InServiceName)
+    {
+        if (!InServiceName || InServiceName->empty())
+            return std::nullopt;
+
+        return GetImageFileName(RegistryKey::OpenLocalMachine(L"SYSTEM\\CurrentControlSet\\Services\\" + *InServiceName).GetString(L"ImagePath"));
+    }
+
     void RetrieveNetworkAdapters(Hwid& InHwid)
     {
         auto Interfaces = GetInterfaces();
@@ -383,6 +401,9 @@ namespace HardwareIds::Detail
                 Entry.InstallDate = GetDevNodeDateProperty(*DevNode, DEVPKEY_Device_InstallDate_);
 
             Entry.InstanceId = InstanceId;
+            Entry.DriverVersion = GetDevNodeProperty(*DevNode, DEVPKEY_Device_DriverVersion_);
+            Entry.DriverDate = GetDriverDate(GetDevNodeDateProperty(*DevNode, DEVPKEY_Device_DriverDate_));
+            Entry.DriverFile = GetDriverFile(Entry.ServiceName);
 
             if (Interface->PhysicalAddress)
                 Entry.Address.Current = FormatMacAddress(*Interface->PhysicalAddress);

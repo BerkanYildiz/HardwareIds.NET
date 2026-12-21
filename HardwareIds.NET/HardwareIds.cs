@@ -1,5 +1,6 @@
 ﻿namespace HardwareIds.NET
 {
+    using System;
     using System.Collections.Generic;
     using System.Linq;
     using System.Reflection;
@@ -263,6 +264,15 @@
 
             var Build = Informational.IndexOf('+');
             return Build < 0 ? Informational : Informational.Substring(0, Build);
+        }
+
+        /// <summary>
+        /// Gets the calendar date of a driver. Windows stores it as midnight UTC, which is the day before in the local time of the Americas.
+        /// </summary>
+        /// <param name="InDate">The driver date, in local time.</param>
+        internal static DateTime? GetDriverDate(DateTime? InDate)
+        {
+            return InDate != null ? DateTime.SpecifyKind(InDate.Value.ToUniversalTime(), DateTimeKind.Unspecified) : null;
         }
 
         /// <summary>

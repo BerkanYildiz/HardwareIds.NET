@@ -265,6 +265,9 @@ namespace HardwareIds
             W.Name("is_enabled"); W.Bool(T.IsEnabled);
             W.Name("install_date"); W.Date(T.InstallDate);
             W.Name("instance_id"); W.String(T.InstanceId);
+            W.Name("driver_version"); W.String(T.DriverVersion);
+            W.Name("driver_date"); W.Date(T.DriverDate);
+            W.Name("driver_file"); W.String(T.DriverFile);
         });
 
         WriteList(W, "bluetooth_radios", InHwid.BluetoothRadios, [&](const HwBluetoothRadio& T)

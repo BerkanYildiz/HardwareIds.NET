@@ -48,7 +48,7 @@
                         Width = Mode?.Width ?? 0,
                         Height = Mode?.Height ?? 0,
                         RefreshRate = Mode?.RefreshRate ?? 0,
-                        DriverDate = CfgMgr32.GetDevNodeDateProperty(DevNode.Value, CfgMgr32.DEVPKEY_Device_DriverDate) ?? default,
+                        DriverDate = GetDriverDate(CfgMgr32.GetDevNodeDateProperty(DevNode.Value, CfgMgr32.DEVPKEY_Device_DriverDate)) ?? default,
                         DriverVersion = CfgMgr32.GetDevNodeProperty(DevNode.Value, CfgMgr32.DEVPKEY_Device_DriverVersion),
                         InstanceId = InstanceId,
                         SerialNumber = Gpu?.SerialNumber,

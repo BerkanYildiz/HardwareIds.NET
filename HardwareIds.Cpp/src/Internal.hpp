@@ -238,6 +238,7 @@ namespace HardwareIds::Detail
     NullableString GetDevNodeProperty(DEVINST InDevInst, const DEVPROPKEY& InKey);
     std::optional<std::uint32_t> GetDevNodeUInt32Property(DEVINST InDevInst, const DEVPROPKEY& InKey);
     std::optional<DateTime> GetDevNodeDateProperty(DEVINST InDevInst, const DEVPROPKEY& InKey);
+    std::optional<DateTime> GetDriverDate(const std::optional<DateTime>& InDate);
 
     /// <summary>
     /// Converts a device interface name into the device instance identifier it was derived from.
@@ -383,6 +384,7 @@ namespace HardwareIds::Detail
     };
 
     bool IsPhysicalAdapter(std::optional<std::int32_t> InCharacteristics, bool InIsPresent, std::optional<std::uint8_t> InInterfaceFlags);
+    NullableString GetImageFileName(const NullableString& InImagePath);
     bool HasUsableUnicastAddress(const std::vector<IpAddress>& InAddresses);
     bool IsInSubnet(std::uint32_t InAddress, std::uint32_t InSubnetAddress, std::uint32_t InMask);
     std::vector<std::uint32_t> GetProbeAddresses(std::uint32_t InAddress, std::uint32_t InMask, int InCount);

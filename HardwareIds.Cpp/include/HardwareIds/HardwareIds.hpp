@@ -88,6 +88,9 @@ namespace HardwareIds
         bool IsEnabled = false;
         std::optional<DateTime> InstallDate;
         NullableString InstanceId;
+        NullableString DriverVersion;
+        std::optional<DateTime> DriverDate;     // A calendar date, without a time zone.
+        NullableString DriverFile;              // The file name of the driver.
     };
 
     struct HwBluetoothRadio
@@ -207,7 +210,7 @@ namespace HardwareIds
         std::uint32_t Width = 0;
         std::uint32_t Height = 0;
         std::uint32_t RefreshRate = 0;
-        DateTime DriverDate;
+        DateTime DriverDate;            // A calendar date, without a time zone.
         NullableString DriverVersion;
         NullableString InstanceId;
         NullableString SerialNumber;    // NVIDIA GPUs: the board serial number, from NVML or else NVAPI (none on most GeForce boards).

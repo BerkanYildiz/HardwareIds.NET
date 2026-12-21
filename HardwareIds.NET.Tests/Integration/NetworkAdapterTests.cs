@@ -2,6 +2,7 @@
 {
     using System;
     using System.Collections.Generic;
+    using System.Globalization;
     using System.Linq;
     using System.Net.NetworkInformation;
 
@@ -93,6 +94,27 @@
 
                 if (Row.GetString("MACAddress") is string MacAddress)
                     Assert.Equal(MacAddress, Adapter.Address.Current);
+            }
+        }
+
+        [Fact]
+        public void Adapters_ExposeTheSameDriverAsWmi()
+        {
+            var Rows = Wmi.Query("MSFT_NetAdapter", @"root\StandardCimv2");
+            Assert.SkipWhen(Rows is null, "WMI is not available on this machine.");
+
+            var Known = HwidFixture.Hwid.NetworkAdapters
+                .Select(Adapter => (Adapter, Row: Rows.FirstOrDefault(T => string.Equals(T.GetString("InterfaceGuid"), Adapter.InterfaceGuid, StringComparison.OrdinalIgnoreCase))))
+                .Where(T => T.Row?.GetString("DriverName") != null)
+                .ToList();
+
+            Assert.SkipWhen(Known.Count == 0, "WMI describes the driver of none of the physical adapters.");
+
+            foreach (var (Adapter, Row) in Known)
+            {
+                Assert.Equal(Row!.GetString("DriverVersionString"), Adapter.DriverVersion);
+                Assert.Equal(Row!.GetString("DriverDate"), Adapter.DriverDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+                Assert.Equal(Row!.GetString("DriverName")!.Split('\\').Last(), Adapter.DriverFile, ignoreCase: true);
             }
         }
 

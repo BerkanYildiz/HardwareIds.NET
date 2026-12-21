@@ -790,6 +790,18 @@ namespace HardwareIds::Detail
         return FromFileTime(FileTime);
     }
 
+    std::optional<DateTime> GetDriverDate(const std::optional<DateTime>& InDate)
+    {
+        //
+        // Windows stores the calendar date of a driver as midnight UTC, which is the day before in the local time of the Americas.
+        //
+
+        if (!InDate)
+            return std::nullopt;
+
+        return DateTime{ InDate->Ticks - InDate->UtcOffsetMinutes * TicksPerMinute };
+    }
+
     NullableString InterfaceNameToInstanceId(const NullableString& InInterfaceName)
     {
         if (!InInterfaceName || InInterfaceName->empty())

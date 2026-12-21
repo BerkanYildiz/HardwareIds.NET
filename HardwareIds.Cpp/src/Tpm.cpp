@@ -475,15 +475,16 @@ namespace HardwareIds::Detail
         }
 
         /// <summary>
-        /// Formats an X.500 name like X509Certificate2.Subject and Issuer.
+        /// Formats the subject or, with CERT_NAME_ISSUER_FLAG, the issuer like X509Certificate2.Subject and Issuer.
+        /// An empty name falls back to the directory name of the alternative name, where EK certificates keep the TPM's attributes.
         /// </summary>
-        std::wstring CertificateName(CERT_NAME_BLOB InName)
+        std::wstring CertificateName(PCCERT_CONTEXT InContext, DWORD InFlags)
         {
-            const DWORD Flags = CERT_X500_NAME_STR | CERT_NAME_STR_REVERSE_FLAG;
-            auto Size = CertNameToStrW(X509_ASN_ENCODING, &InName, Flags, nullptr, 0);
+            DWORD Format = CERT_X500_NAME_STR | CERT_NAME_STR_REVERSE_FLAG;
+            auto Size = CertGetNameStringW(InContext, CERT_NAME_RDN_TYPE, InFlags, &Format, nullptr, 0);
             if (Size == 0) return {};
             std::wstring Result(Size, L'\0');
-            CertNameToStrW(X509_ASN_ENCODING, &InName, Flags, Result.data(), Size);
+            CertGetNameStringW(InContext, CERT_NAME_RDN_TYPE, InFlags, &Format, Result.data(), Size);
             while (!Result.empty() && Result.back() == L'\0') Result.pop_back();
             return Result;
         }
@@ -515,8 +516,8 @@ namespace HardwareIds::Detail
             std::reverse(Serial.begin(), Serial.end());
             HwTpmCertificate Result;
             Result.Source = InSource;
-            Result.Subject = CertificateName(Info.Subject);
-            Result.Issuer = CertificateName(Info.Issuer);
+            Result.Subject = CertificateName(InContext, 0);
+            Result.Issuer = CertificateName(InContext, CERT_NAME_ISSUER_FLAG);
             Result.SerialNumber = FormatHex(Serial);
             Result.NotBefore = CertificateTime(Info.NotBefore);
             Result.NotAfter = CertificateTime(Info.NotAfter);

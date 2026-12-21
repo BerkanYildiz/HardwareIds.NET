@@ -4,6 +4,27 @@ Notable changes to HardwareIds.NET and HardwareIds.Cpp. The format follows [Keep
 and the versions [Semantic Versioning](https://semver.org): a new serialized property is a minor version, a renamed or
 removed one a major version. The `Publish` workflow packs the section of the released version as the release notes.
 
+## [2.8.0] - Unreleased
+
+### Added
+
+- `driver_version`, `driver_date` and `driver_file` in `network_adapters` (.NET and C++): the version, the date and the
+  file name (such as `e1r.sys`) of the adapter's driver. The date is the calendar date of the driver, the same in every
+  time zone. They change when the driver is updated.
+
+### Changed
+
+- The JSON schema requires `driver_version`, `driver_date` and `driver_file` in `network_adapters`: a snapshot from 2.7.0
+  validates against the schema of 2.7.0, not this one.
+
+### Fixed
+
+- `driver_date` in `video_controllers` (.NET and C++) is the calendar date of the driver, without a UTC offset
+  (`2022-07-19T00:00:00`). It was converted to local time, so the same driver had a different date in each time zone, a day
+  early in the Americas.
+- HardwareIds.Cpp: the `subject` of a TPM certificate whose subject is empty, as in EK certificates, is the directory name
+  of its subject alternative name (the TPM's version, model and manufacturer), like in .NET, instead of an empty string.
+
 ## [2.7.0] - 2026-12-18
 
 ### Added

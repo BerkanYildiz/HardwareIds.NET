@@ -1113,6 +1113,29 @@ namespace
         CHECK(!IsPhysicalAdapter(std::nullopt, true, std::uint8_t(0x05))); // No Characteristics value.
     }
 
+    TEST(Network_DriverDateIsTheSameInEveryTimeZone)
+    {
+        // Midnight UTC on 2025-06-30, as seen from UTC-5 and UTC+2.
+        for (const auto& Local : { DateTime{ Ticks(2025, 6, 29, 19), true, -300 }, DateTime{ Ticks(2025, 6, 30, 2), true, 120 } })
+        {
+            auto Date = GetDriverDate(Local);
+            CHECK(Date.has_value());
+            CHECK_EQ(FormatDateTime(*Date), "2025-06-30T00:00:00");
+        }
+
+        CHECK(!GetDriverDate(std::nullopt));
+    }
+
+    TEST(Network_ImageFileNameIsTheLastPartOfThePath)
+    {
+        CHECK_EQ(GetImageFileName(L"\\SystemRoot\\System32\\DriverStore\\FileRepository\\netsyn.inf_amd64_0123456789abcdef\\netsyn.sys"), L"netsyn.sys");
+        CHECK_EQ(GetImageFileName(L"System32\\drivers\\netsyn.sys"), L"netsyn.sys");
+        CHECK_EQ(GetImageFileName(L"netsyn.sys"), L"netsyn.sys");
+        CHECK(!GetImageFileName(L"System32\\drivers\\"));
+        CHECK(!GetImageFileName(L""));
+        CHECK(!GetImageFileName(std::nullopt));
+    }
+
     TEST(Network_ProbeAddressesAreTheFirstHostsOfTheSubnet)
     {
         struct Case { const wchar_t* Address; const wchar_t* Mask; int Count; const wchar_t* First; const wchar_t* Last; std::size_t Expected; };
@@ -1333,7 +1356,7 @@ namespace
         Hwid.Disks.push_back({ .Id = 0, .Interface = L"SCSI", .Model = L"Synthetic NVMe Disk", .SerialNumber = L"0000_0000_0000_0001_A1B2_C3D4_E5F6_0718.", .Capacity = L"954 GB", .Partitions = 3, .IsRemovable = false, .IsSMART = true, .Firmware = L"1B2QJXD7", .WorldWideName = L"eui.0025385A1B2C3D4E", .DiskGuid = L"5e7c1a2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d", .NvmeSerial = L"SYNTH0N9X8Y7W6V", .NvmeEui64 = L"0025385A1B2C3D4E", .VpdT10 = L"NVMe    Synthetic NVMe Disk", .VpdScsiName = L"eui.0025385A1B2C3D4E", .Duid = std::wstring(64, L'c') });
         Hwid.Disks.push_back({ .Id = 1, .Interface = L"USB", .Model = L"Removable", .Capacity = L"0 GB", .IsRemovable = true });
         Hwid.Volumes.push_back({ .Id = 0, .Path = L"Volume{6a1f0c2e-9b3d-4e57-a8c1-2d3e4f5a6b7c}", .Letter = L"C:", .SerialNumber = 4000000000u });
-        Hwid.NetworkAdapters.push_back({ .Id = 7, .InterfaceId = 12, .Name = L"Synthetic Ethernet", .InterfaceGuid = L"{0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9}", .ServiceName = L"netsyn", .Address = { L"02:11:22:33:44:55", L"02:11:22:33:44:55" }, .IsPhysical = true, .IsEnabled = true, .InstallDate = DateTime{ Ticks(2026, 1, 1, 8, 30, 15, 1234500) }, .InstanceId = L"PCI/VEN_1AF4" });
+        Hwid.NetworkAdapters.push_back({ .Id = 7, .InterfaceId = 12, .Name = L"Synthetic Ethernet", .InterfaceGuid = L"{0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9}", .ServiceName = L"netsyn", .Address = { L"02:11:22:33:44:55", L"02:11:22:33:44:55" }, .IsPhysical = true, .IsEnabled = true, .InstallDate = DateTime{ Ticks(2026, 1, 1, 8, 30, 15, 1234500) }, .InstanceId = L"PCI/VEN_1AF4", .DriverVersion = L"1.2.3.4", .DriverDate = MakeDate(2025, 6, 30), .DriverFile = L"netsyn.sys" });
         Hwid.NetworkAdapters.push_back({ .Id = 9, .InterfaceId = -1, .Name = L"Disabled", .Address = { std::nullopt, L"02:AA:BB:CC:DD:EE" } });
         Hwid.BluetoothRadios.push_back({ .Id = 0, .Address = L"02:1A:7D:DA:71:13", .Name = L"DESKTOP-SYNTH", .Manufacturer = 10, .ClassOfDevice = 0x1F0000, .LmpSubversion = 0x2100 });
         Hwid.Baseboards.push_back({ .Id = 0, .Manufacturer = L"Board Vendor", .Model = L"Board Product", .Version = L"1.0", .SerialNumber = L"BSN-0000-SYNTH" });
@@ -1363,8 +1386,8 @@ namespace
         R"({"disks":[{"id":0,"interface":"SCSI","model":"Synthetic NVMe Disk","serial_number":"0000_0000_0000_0001_A1B2_C3D4_E5F6_0718.","capacity":"954 GB","partitions":3,"is_removable":false,"is_smart":true,"firmware":"1B2QJXD7","world_wide_name":"eui.0025385A1B2C3D4E","disk_guid":"5e7c1a2b-3d4f-4a6b-8c9d-0e1f2a3b4c5d","instance_id":null,"nvme_serial":"SYNTH0N9X8Y7W6V","nvme_eui64":"0025385A1B2C3D4E","nvme_nguid":null,"nvme_fguid":null,"ata_serial":null,"ata_wwn":null,"vpd_t10":"NVMe    Synthetic NVMe Disk","vpd_eui64":null,"vpd_nguid":null,"vpd_naa":null,"vpd_scsi_name":"eui.0025385A1B2C3D4E","vpd_vendor":null,"duid":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},)"
         R"({"id":1,"interface":"USB","model":"Removable","serial_number":null,"capacity":"0 GB","partitions":0,"is_removable":true,"is_smart":false,"firmware":null,"world_wide_name":null,"disk_guid":null,"instance_id":null,"nvme_serial":null,"nvme_eui64":null,"nvme_nguid":null,"nvme_fguid":null,"ata_serial":null,"ata_wwn":null,"vpd_t10":null,"vpd_eui64":null,"vpd_nguid":null,"vpd_naa":null,"vpd_scsi_name":null,"vpd_vendor":null,"duid":null}],)"
         R"("volumes":[{"id":0,"path":"Volume{6a1f0c2e-9b3d-4e57-a8c1-2d3e4f5a6b7c}","letter":"C:","serial_number":4000000000}],)"
-        R"("network_adapters":[{"id":7,"interface_id":12,"name":"Synthetic Ethernet","interface_guid":"{0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9}","service_name":"netsyn","address":{"current":"02:11:22:33:44:55","permanent":"02:11:22:33:44:55"},"is_physical":true,"is_enabled":true,"install_date":"2026-01-01T08:30:15.12345","instance_id":"PCI/VEN_1AF4"},)"
-        R"({"id":9,"interface_id":-1,"name":"Disabled","interface_guid":null,"service_name":null,"address":{"current":null,"permanent":"02:AA:BB:CC:DD:EE"},"is_physical":false,"is_enabled":false,"install_date":null,"instance_id":null}],)"
+        R"("network_adapters":[{"id":7,"interface_id":12,"name":"Synthetic Ethernet","interface_guid":"{0A1B2C3D-4E5F-6071-8293-A4B5C6D7E8F9}","service_name":"netsyn","address":{"current":"02:11:22:33:44:55","permanent":"02:11:22:33:44:55"},"is_physical":true,"is_enabled":true,"install_date":"2026-01-01T08:30:15.12345","instance_id":"PCI/VEN_1AF4","driver_version":"1.2.3.4","driver_date":"2025-06-30T00:00:00","driver_file":"netsyn.sys"},)"
+        R"({"id":9,"interface_id":-1,"name":"Disabled","interface_guid":null,"service_name":null,"address":{"current":null,"permanent":"02:AA:BB:CC:DD:EE"},"is_physical":false,"is_enabled":false,"install_date":null,"instance_id":null,"driver_version":null,"driver_date":null,"driver_file":null}],)"
         R"("bluetooth_radios":[{"id":0,"address":"02:1A:7D:DA:71:13","name":"DESKTOP-SYNTH","manufacturer":10,"class_of_device":2031616,"lmp_subversion":8448}],)"
         R"("baseboards":[{"id":0,"manufacturer":"Board Vendor","model":"Board Product","version":"1.0","serial_number":"BSN-0000-SYNTH","part_number":null}],)"
         R"("motherboards":[{"id":0,"name":"System Product","vendor":"System Vendor","version":"Rev 1","UUID":"8f2e4c6a-1b3d-4f5e-9a7c-0d2e4f6a8b1c"},{"id":1,"name":null,"vendor":null,"version":null,"UUID":"00000000-0000-0000-0000-000000000000"}],)"
@@ -1992,17 +2015,24 @@ namespace
     }
 
     /// <summary>
+    /// Decodes a certificate fixture from Base64.
+    /// </summary>
+    Bytes DecodeTpmCertificate(const wchar_t* InEncoded)
+    {
+        DWORD Size = 0;
+        CHECK(CryptStringToBinaryW(InEncoded, 0, CRYPT_STRING_BASE64, nullptr, &Size, nullptr, nullptr));
+        Bytes Der(Size);
+        CHECK(CryptStringToBinaryW(InEncoded, 0, CRYPT_STRING_BASE64, Der.data(), &Size, nullptr, nullptr));
+        Der.resize(Size);
+        return Der;
+    }
+
+    /// <summary>
     /// Decodes a synthetic public ECDSA certificate; no private key is stored in this fixture.
     /// </summary>
     Bytes SyntheticTpmCertificate()
     {
-        const wchar_t* Encoded = L"MIIBxjCCASegAwIBAgIIB3g80O3TETIwCgYIKoZIzj0EAwIwJDEiMCAGA1UEAxMZU3ludGhldGljIFRQTSBDZXJ0aWZpY2F0ZTAgFw0yNTAxMDEwMDAwMDBaGA85OTk5MTIzMTIzNTk1OVowJDEiMCAGA1UEAxMZU3ludGhldGljIFRQTSBDZXJ0aWZpY2F0ZTCBmzAQBgcqhkjOPQIBBgUrgQQAIwOBhgAEAFPSWY50SndDUzDIYkkksmknm6Y++kFx30vgP+XEixvhdGwiu7Ael3VOyf2MfAE+JVCmDiLAZv1vo/EVKXU07MzUAbUxqneRlV44y93HbO/8Lcgld0fsICZFRtNQTTa/Hs/5nNXvTLcgJb83F4Ht4Qqso1yCpryQPkRIGy1ZkhFgs1sgMAoGCCqGSM49BAMCA4GMADCBiAJCAa/hx8c93ZNhVO1NoOqZc4DVnlR4I2+kPXMTTykWA7OfMXIE0D57CIkYQbC5z7eXTGyEAzCD/Kmez5doHulkxnEIAkIAnymo0FSSoSzmWhux7c4Omnqo7vao8V5+cgHp87xzk0PQYsc+sM5xZCBvDskrp5hoUr8A7v9e60YQQPTxkqXKnPo=";
-        DWORD Size = 0;
-        CHECK(CryptStringToBinaryW(Encoded, 0, CRYPT_STRING_BASE64, nullptr, &Size, nullptr, nullptr));
-        Bytes Der(Size);
-        CHECK(CryptStringToBinaryW(Encoded, 0, CRYPT_STRING_BASE64, Der.data(), &Size, nullptr, nullptr));
-        Der.resize(Size);
-        return Der;
+        return DecodeTpmCertificate(L"MIIBxjCCASegAwIBAgIIB3g80O3TETIwCgYIKoZIzj0EAwIwJDEiMCAGA1UEAxMZU3ludGhldGljIFRQTSBDZXJ0aWZpY2F0ZTAgFw0yNTAxMDEwMDAwMDBaGA85OTk5MTIzMTIzNTk1OVowJDEiMCAGA1UEAxMZU3ludGhldGljIFRQTSBDZXJ0aWZpY2F0ZTCBmzAQBgcqhkjOPQIBBgUrgQQAIwOBhgAEAFPSWY50SndDUzDIYkkksmknm6Y++kFx30vgP+XEixvhdGwiu7Ael3VOyf2MfAE+JVCmDiLAZv1vo/EVKXU07MzUAbUxqneRlV44y93HbO/8Lcgld0fsICZFRtNQTTa/Hs/5nNXvTLcgJb83F4Ht4Qqso1yCpryQPkRIGy1ZkhFgs1sgMAoGCCqGSM49BAMCA4GMADCBiAJCAa/hx8c93ZNhVO1NoOqZc4DVnlR4I2+kPXMTTykWA7OfMXIE0D57CIkYQbC5z7eXTGyEAzCD/Kmez5doHulkxnEIAkIAnymo0FSSoSzmWhux7c4Omnqo7vao8V5+cgHp87xzk0PQYsc+sM5xZCBvDskrp5hoUr8A7v9e60YQQPTxkqXKnPo=");
     }
 
     TEST(Tpm_CertificateDecodesUtcValidityAndRejectsTrailingData)
@@ -2021,6 +2051,19 @@ namespace
         CHECK(!IsTpmCertificateDer(Bytes{ 0x30, 0x80, 0, 0 }));
         CHECK(!IsTpmCertificateDer(Bytes{ 0x30, 0x81, 1, 0 }));
         CHECK(!IsTpmCertificateDer(Bytes{ 0x30, 0x84, 255, 255, 255, 255 }));
+    }
+
+    TEST(Tpm_CertificateWithoutASubjectIsNamedByItsAlternativeName)
+    {
+        //
+        // A synthetic EK certificate: empty subject, TPM version, model and manufacturer in the directory name of its SAN.
+        // Windows versions that do not know the TCG attributes print their OIDs, so only the values are compared.
+        //
+
+        auto Certificate = ParseTpmCertificate(DecodeTpmCertificate(L"MIIBdTCCARygAwIBAgIEAQIDBDAKBggqhkjOPQQDAjAuMRIwEAYDVQQKEwlTeW50aGV0aWMxGDAWBgNVBAMTD1N5bnRoZXRpYyBFSyBDQTAeFw0yNTAxMDEwMDAwMDBaFw00OTEyMzEyMzU5NTlaMAAwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAStwcoKmoQi9wcZG8MhKjrDELXtNQRcGmM84PUdTH8dLysN1HXY3nyGoaKP+yJ6LQTFlgjSwDcc1CU3kBM+62cjo1YwVDBSBgNVHREBAf8ESDBGpEQwQjEWMBQGBWeBBQIBDAtpZDo1NDQ1NTM1NDEQMA4GBWeBBQICDAVTWU5USDEWMBQGBWeBBQIDDAtpZDowMDAxMDAwMDAKBggqhkjOPQQDAgNHADBEAiBAcqOPbGxNNSYSUYvolGlgWtLzam8HYHiGeNL3urXUrAIgAyhd8A5RzsHF9VvUG8X5/OwZO9bUEIHV96stFHoe4ws="), L"Synthetic");
+        CHECK(Certificate.has_value());
+        CHECK(std::regex_match(Certificate->Subject.value_or(L""), std::wregex(L"[^,]+=id:00010000, [^,]+=SYNTH, [^,]+=id:54455354")));
+        CHECK_EQ(Certificate->Issuer, L"CN=Synthetic EK CA, O=Synthetic");
     }
 
     /// <summary>

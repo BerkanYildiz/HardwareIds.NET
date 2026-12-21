@@ -44,7 +44,7 @@ user can be recognised even on an entirely new computer sitting in the same plac
 |---|---|---|
 | `disks` | Storage IOCTLs, NVMe / ATA identify, SCSI VPD page 0x83, PnP | Model, descriptor serial, NVMe serial / EUI-64 / NGUID / FGUID, ATA serial / WWN, VPD identifiers, Windows DUID, firmware, partition table GUID, instance path |
 | `volumes` | Volume management API | Volume GUID path, drive letter, NTFS/FAT serial |
-| `network_adapters` | `GetIfTable2`, registry, PnP | Current and permanent MAC, interface GUID, driver service, install date, instance path |
+| `network_adapters` | `GetIfTable2`, registry, PnP | Current and permanent MAC, interface GUID, driver service, version, date and file, install date, instance path |
 | `bluetooth_radios` | Bluetooth API | Radio address, name, manufacturer, class of device |
 | `baseboards`, `motherboards`, `chassis`, `bios_firmwares`, `smbios_tables` | SMBIOS (`GetSystemFirmwareTable`) | Board serial, system UUID, chassis serial and asset tag, BIOS version, hash of the whole table |
 | `processors` | SMBIOS, CPUID, registry | Model, ProcessorId, socket, cores and threads |

@@ -215,6 +215,20 @@ namespace HardwareIds.NET.Tests.Unit
         }
 
         [Fact]
+        public void Certificate_WithoutASubjectIsNamedByItsAlternativeName()
+        {
+            //
+            // A synthetic EK certificate: empty subject, TPM version, model and manufacturer in the directory name of its SAN.
+            // Windows versions that do not know the TCG attributes print their OIDs, so only the values are compared.
+            //
+
+            var Parsed = Tpm.ParseCertificate(Convert.FromBase64String("MIIBdTCCARygAwIBAgIEAQIDBDAKBggqhkjOPQQDAjAuMRIwEAYDVQQKEwlTeW50aGV0aWMxGDAWBgNVBAMTD1N5bnRoZXRpYyBFSyBDQTAeFw0yNTAxMDEwMDAwMDBaFw00OTEyMzEyMzU5NTlaMAAwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAAStwcoKmoQi9wcZG8MhKjrDELXtNQRcGmM84PUdTH8dLysN1HXY3nyGoaKP+yJ6LQTFlgjSwDcc1CU3kBM+62cjo1YwVDBSBgNVHREBAf8ESDBGpEQwQjEWMBQGBWeBBQIBDAtpZDo1NDQ1NTM1NDEQMA4GBWeBBQICDAVTWU5USDEWMBQGBWeBBQIDDAtpZDowMDAxMDAwMDAKBggqhkjOPQQDAgNHADBEAiBAcqOPbGxNNSYSUYvolGlgWtLzam8HYHiGeNL3urXUrAIgAyhd8A5RzsHF9VvUG8X5/OwZO9bUEIHV96stFHoe4ws="), "Synthetic");
+            Assert.NotNull(Parsed);
+            Assert.Matches("^[^,]+=id:00010000, [^,]+=SYNTH, [^,]+=id:54455354$", Parsed.Subject);
+            Assert.Equal("CN=Synthetic EK CA, O=Synthetic", Parsed.Issuer);
+        }
+
+        [Fact]
         public void TpmJson_RoundTripsNestedPublicMaterialAndIgnoresConvenienceGetter()
         {
             var Hwid = new Hwid { Tpms = [new HwTpm { Version = "2.0", IsInLockout = false, Keys = [new HwTpmKey { Name = "Synthetic", PublicKeyBlob = "AQID", Certificates = [new HwTpmCertificate { Source = "KeyProperty", Der = "AQID" }] }], Errors = [new HwTpmError { Operation = "Denied", Source = "NCrypt", Code = 0x80090010 }] }] };
